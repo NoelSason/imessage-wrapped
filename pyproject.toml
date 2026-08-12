@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imessage-wrapped"
+version = "1.0.0"
+description = "Turn an iMessage conversation into a password-locked Wrapped page."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["imessage", "messages", "wrapped", "macos", "statistics"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS :: MacOS X",
+  "Programming Language :: Python :: 3",
+  "Topic :: Communications :: Chat",
+]
+
+# The only dependency, and only for AES-GCM and PBKDF2. Everything else is the
+# standard library.
+dependencies = ["cryptography>=41"]
+
+[project.scripts]
+wrapped = "imessage_wrapped.cli:main"
+
+[tool.setuptools]
+packages = ["imessage_wrapped"]
+
+[tool.setuptools.package-data]
+imessage_wrapped = ["assets/*.html", "assets/*.md"]

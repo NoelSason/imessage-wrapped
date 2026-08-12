@@ -1,0 +1,16 @@
+#!/bin/bash
+# The launcher. Use ./wrapped rather than calling Python directly — it finds the
+# environment ./setup built, and tells you to run ./setup if it isn't there yet.
+
+cd "$(dirname "$0")"
+
+if [ ! -x .venv/bin/python ]; then
+  echo ""
+  echo "Not set up yet. Run this first:"
+  echo ""
+  echo "    ./setup"
+  echo ""
+  exit 1
+fi
+
+exec .venv/bin/python -m imessage_wrapped "$@"

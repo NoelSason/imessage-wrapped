@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# Your conversations. None of this is ever meant to be committed.
+#
+# The rule the whole project runs on: exactly two files per chat are
+# publishable, index.html and wrapped.enc, and `wrapped publish` puts copies of
+# them in out/ after checking them. Everything else stays on this machine.
+# ---------------------------------------------------------------------------
+
+# Extracted messages, statistics, digests, judgment output, built pages.
+data/
+
+# Chat configs: no passwords, but real names and the phone numbers and email
+# addresses they map to.
+chats/
+
+# Passwords.
+.wrapped/
+
+# The staged output. Safe to publish, but it is a build artifact — deploy it,
+# do not commit it.
+out/
+
+# Databases, in case one gets copied here while debugging.
+*.db
+*.db-wal
+*.db-shm
+*.abcddb
+chat.db*
+
+# The index of your sites and their passwords, if you generate one.
+SITES.md
+
+# ---------------------------------------------------------------------------
+# Ordinary Python and macOS noise
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+
+# The private environment ./setup builds.
+.venv/
+*.egg-info/
+build/
+dist/
+venv/
+.pytest_cache/
+.DS_Store

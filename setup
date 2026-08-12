@@ -1,0 +1,78 @@
+#!/bin/bash
+# One-time setup. Safe to run again at any point.
+#
+# It builds a private Python environment inside this folder so nothing is
+# installed system-wide and nothing else on the machine is touched. Deleting the
+# folder removes every trace.
+
+set -e
+cd "$(dirname "$0")"
+
+GREEN=$'\033[32m'; RED=$'\033[31m'; DIM=$'\033[2m'; BOLD=$'\033[1m'; OFF=$'\033[0m'
+
+echo ""
+echo "${BOLD}Setting up iMessage Wrapped${OFF}"
+echo "${DIM}This takes about a minute. It only has to happen once.${OFF}"
+echo ""
+
+# --- 1. Python -------------------------------------------------------------
+# macOS does not ship Python until the Command Line Tools are installed, and
+# the stub at /usr/bin/python3 pops a GUI installer rather than failing, so the
+# check has to actually run it.
+if ! python3 -c "import sys; sys.exit(0)" >/dev/null 2>&1; then
+  echo "${RED}Python isn't installed yet.${OFF}"
+  echo ""
+  echo "A window should have appeared asking to install the Command Line Tools."
+  echo "Click ${BOLD}Install${OFF}, wait for it to finish, then run this again:"
+  echo ""
+  echo "    ./setup"
+  echo ""
+  echo "If no window appeared, run this first:"
+  echo ""
+  echo "    xcode-select --install"
+  echo ""
+  exit 1
+fi
+
+VERSION=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'; then
+  echo "${RED}Python $VERSION is too old — this needs 3.9 or newer.${OFF}"
+  echo "Install a current version from https://www.python.org/downloads/ and run ./setup again."
+  exit 1
+fi
+echo "  ${GREEN}✓${OFF} Python $VERSION"
+
+# --- 2. Private environment -------------------------------------------------
+# A virtual environment, not a system install. Homebrew and the python.org
+# builds both refuse plain `pip install` now (PEP 668), and this sidesteps that
+# entirely rather than asking someone to pass --break-system-packages.
+if [ ! -d .venv ]; then
+  python3 -m venv .venv 2>/dev/null || {
+    echo "${RED}Could not create the environment.${OFF}"
+    echo "Try: python3 -m pip install --user virtualenv"
+    exit 1
+  }
+fi
+echo "  ${GREEN}✓${OFF} private environment"
+
+# --- 3. The one dependency --------------------------------------------------
+if ! .venv/bin/python -c "import cryptography" >/dev/null 2>&1; then
+  echo "  ${DIM}installing…${OFF}"
+  .venv/bin/python -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
+  if ! .venv/bin/python -m pip install --quiet cryptography; then
+    echo "${RED}Could not install the encryption library.${OFF}"
+    echo "Check that you're online, then run ./setup again."
+    exit 1
+  fi
+fi
+echo "  ${GREEN}✓${OFF} encryption library"
+
+chmod +x wrapped 2>/dev/null || true
+
+echo ""
+echo "${GREEN}${BOLD}Done.${OFF}"
+echo ""
+echo "Now run:"
+echo ""
+echo "    ${BOLD}./wrapped${OFF}"
+echo ""

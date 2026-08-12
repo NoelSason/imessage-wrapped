@@ -1,0 +1,1301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>__TITLE__</title>
+<style>
+:root{
+  --ink:#0B0B0E; --bone:#F2EFE6; --accent:#FF3B5C;
+  --bg:var(--ink); --fg:var(--bone);
+  --display:ui-sans-serif,system-ui,-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --pad:clamp(20px,5vw,72px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--ink);color:var(--bone);
+  font-family:var(--display);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- gate ---------- */
+#gate{
+  position:fixed;inset:0;z-index:100;background:var(--ink);color:var(--bone);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:var(--pad);text-align:center;
+}
+#gate.away{opacity:0;pointer-events:none;transition:opacity .7s ease}
+/* Stacked on purpose: the blank gets its own line and becomes the focal point. */
+.gate-title{
+  font-size:clamp(30px,8vw,84px);font-weight:900;letter-spacing:-.045em;
+  line-height:1.02;display:flex;flex-direction:column;align-items:center;
+}
+.blank-wrap{display:block;line-height:1.02;padding:.12em 0}
+/* The rule under the input IS the blank — no placeholder glyphs, or they
+   collide with it and read as a broken double underline.
+   Sized to hold a ~16-character password without clipping the dots: at the
+   display face's original 38px a short field stopped reading as writable, but
+   anything past ~14 characters overflowed the rule. */
+#pw{
+  font-family:var(--mono);font-weight:700;letter-spacing:.14em;
+  font-size:clamp(18px,4.8vw,32px);
+  background:transparent;border:0;border-bottom:3px solid var(--bone);
+  color:var(--accent);text-align:center;
+  width:min(84vw,460px);max-width:100%;display:block;
+  padding:.12em .1em .16em;outline:none;caret-color:var(--accent);
+}
+#pw:focus{border-bottom-color:var(--accent)}
+#pw-show{
+  background:none;border:0;color:var(--bone);opacity:.5;cursor:pointer;
+  font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  margin-top:1em;padding:.5em;
+}
+#pw-show:hover,#pw-show:focus-visible{opacity:.95}
+.gate-sub{
+  font-family:var(--mono);font-size:clamp(10px,2.4vw,13px);letter-spacing:.22em;
+  text-transform:uppercase;color:#75757f;margin-top:2.6em;
+}
+#gate-err{
+  font-family:var(--mono);font-size:clamp(11px,2.6vw,13px);letter-spacing:.1em;
+  color:var(--accent);margin-top:1.6em;min-height:1.4em;text-transform:uppercase;
+}
+#gate-go{
+  margin-top:2.2em;background:var(--bone);color:var(--ink);border:0;
+  font-family:var(--mono);font-size:13px;letter-spacing:.2em;text-transform:uppercase;
+  padding:1.05em 2.4em;cursor:pointer;font-weight:600;
+}
+#gate-go:disabled{opacity:.4;cursor:default}
+.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-11px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(3px)}}
+
+/* ---------- shell ---------- */
+#app{display:none}
+#app.on{display:block}
+.deck{scroll-snap-type:y mandatory;height:100dvh;overflow-y:auto;overflow-x:hidden}
+section{
+  scroll-snap-align:start;min-height:100dvh;padding:var(--pad);
+  display:flex;flex-direction:column;justify-content:center;
+  background:var(--bg);color:var(--fg);position:relative;
+  transition:background .5s ease,color .5s ease;
+}
+section>*{max-width:1180px;width:100%;margin-inline:auto}
+
+/* type scale */
+.eyebrow{
+  font-family:var(--mono);font-size:clamp(10px,2.2vw,12px);letter-spacing:.3em;
+  text-transform:uppercase;opacity:.55;margin-bottom:2.2em;
+}
+h2{font-size:clamp(30px,6.6vw,74px);font-weight:900;letter-spacing:-.04em;line-height:.96;margin-bottom:.55em}
+h3{font-size:clamp(17px,3vw,25px);font-weight:800;letter-spacing:-.02em;margin-bottom:.7em}
+.lede{font-size:clamp(15px,2.5vw,21px);line-height:1.5;max-width:44ch;opacity:.85}
+/* .06em of bottom padding keeps the comma's descender from clipping. */
+.huge{font-size:clamp(60px,17vw,210px);font-weight:900;letter-spacing:-.055em;line-height:.86;padding-bottom:.06em;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono)}
+.dim{opacity:.55}
+.tag{font-family:var(--mono);font-size:clamp(10px,2.2vw,12px);letter-spacing:.24em;text-transform:uppercase;opacity:.6}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(24px);transition:opacity .75s cubic-bezier(.2,.7,.3,1),transform .75s cubic-bezier(.2,.7,.3,1)}
+.rv.in{opacity:1;transform:none}
+
+/* ---------- components ---------- */
+.stat-row{display:flex;flex-wrap:wrap;gap:clamp(24px,6vw,80px);margin-top:2.4em}
+.stat .n{font-size:clamp(34px,7.5vw,76px);font-weight:900;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.stat .l{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-top:.9em}
+
+.bars{display:flex;flex-direction:column;gap:clamp(12px,2.4vw,20px);margin-top:1em}
+.bar{display:grid;grid-template-columns:clamp(62px,15vw,110px) 1fr clamp(74px,19vw,146px);align-items:center;gap:clamp(10px,2.4vw,20px)}
+.bar .who{font-weight:800;font-size:clamp(14px,3vw,21px);letter-spacing:-.01em}
+/* Alpha via color-mix, not `opacity` — opacity on the track would also fade
+   the .fill inside it and wash out every bar on the page. */
+.bar .track{height:clamp(22px,4.6vw,42px);background:color-mix(in srgb,currentColor 15%,transparent);position:relative}
+.bar .fill{position:absolute;inset:0 auto 0 0;width:0;transition:width 1.15s cubic-bezier(.2,.8,.25,1)}
+.bar .v{font-family:var(--mono);font-size:clamp(11px,2.4vw,15px);font-variant-numeric:tabular-nums;opacity:.85;text-align:right;white-space:nowrap}
+
+.grid{display:grid;gap:clamp(12px,2.4vw,22px)}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+/* Person stat block: 2 up on phones, 3 up above — never a 5+1 orphan row. */
+.gstats{grid-template-columns:repeat(2,1fr)}
+@media (min-width:760px){.gstats{grid-template-columns:repeat(3,1fr)}}
+
+.card{border:1px solid currentColor;padding:clamp(16px,3vw,26px);position:relative}
+.card .k{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;opacity:.55}
+.card .v{font-size:clamp(24px,5vw,46px);font-weight:900;letter-spacing:-.03em;margin-top:.35em;font-variant-numeric:tabular-nums}
+.card .s{font-size:13px;opacity:.7;margin-top:.5em;line-height:1.45}
+
+.quote{border-left:3px solid currentColor;padding:.1em 0 .1em 1.1em;margin:1.1em 0}
+.quote .t{font-size:clamp(15px,2.7vw,23px);font-weight:600;line-height:1.35}
+.quote .m{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin-top:.75em}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:1em}
+.chip{border:1px solid currentColor;padding:.5em .85em;font-family:var(--mono);font-size:clamp(10px,2.2vw,13px);opacity:.85}
+
+.scroller{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:8px;position:relative}
+.scroller::-webkit-scrollbar{height:4px}
+.scroller::-webkit-scrollbar-thumb{background:currentColor;opacity:.3}
+/* Only shown when the content actually overflows, so a sideways-scrolling
+   table announces itself instead of silently clipping. */
+.swipe{
+  font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;
+  opacity:.5;margin-top:.6em;display:none;
+}
+.scroller.over + .swipe{display:block}
+
+/* Two-column rank tables must never scroll sideways; only the 5-wide matrix
+   needs the min-width, or names get clipped to "ell" on a phone. */
+table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:clamp(10px,2.2vw,13px)}
+table.wide{min-width:420px}
+th,td{padding:.7em .5em;text-align:right;border-bottom:1px solid currentColor;border-color:color-mix(in srgb,currentColor 22%,transparent)}
+th:first-child,td:first-child{text-align:left;font-weight:700}
+thead th{opacity:.55;text-transform:uppercase;letter-spacing:.14em;font-size:10px}
+
+.hourbars{display:flex;align-items:flex-end;gap:clamp(2px,.7vw,6px);height:clamp(120px,26vh,240px);margin-top:1.5em}
+.hourbars div{flex:1;background:currentColor;min-height:2px;transition:height 1s cubic-bezier(.2,.8,.25,1)}
+.hourlabels{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;opacity:.5;margin-top:.8em}
+
+/* the blank — signature device */
+.blankline{
+  font-size:clamp(26px,6.4vw,68px);font-weight:900;letter-spacing:-.04em;line-height:1.08;
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .26em;
+}
+.blankline .fill{
+  border-bottom:.085em solid currentColor;min-width:2.4em;text-align:center;
+  padding:0 .1em;display:inline-block;
+}
+.names{display:flex;flex-direction:column;gap:.32em;margin-top:1.4em;max-height:56vh;overflow-y:auto;padding-right:6px}
+.names div{
+  font-family:var(--mono);font-size:clamp(11px,2.4vw,15px);opacity:.62;
+  display:flex;gap:1em;align-items:baseline;
+}
+.names div span:first-child{opacity:.45;flex:0 0 7.6em;font-size:.85em;white-space:nowrap}
+.names div span:last-child{min-width:0;overflow-wrap:anywhere}
+.names div.hi{opacity:1;font-weight:700}
+
+.era{border-top:1px solid currentColor;padding:1.5em 0;display:grid;grid-template-columns:clamp(48px,10vw,90px) 1fr;gap:clamp(12px,3vw,32px)}
+.era .no{font-family:var(--mono);font-size:clamp(11px,2.4vw,14px);opacity:.5}
+.era .nm{font-size:clamp(19px,3.6vw,32px);font-weight:900;letter-spacing:-.025em}
+.era .rg{font-family:var(--mono);font-size:11px;letter-spacing:.14em;opacity:.55;margin-top:.5em;text-transform:uppercase}
+.era .sm{font-size:clamp(14px,2.3vw,17px);line-height:1.5;margin-top:.85em;opacity:.85;max-width:62ch}
+
+.award{border:1px solid currentColor;padding:clamp(16px,3vw,26px);display:flex;flex-direction:column;gap:.55em}
+.award .who{font-family:var(--mono);font-size:10px;letter-spacing:.24em;text-transform:uppercase}
+.award .ti{font-size:clamp(18px,3.4vw,29px);font-weight:900;letter-spacing:-.025em;line-height:1.06}
+.award .st{font-family:var(--mono);font-size:clamp(12px,2.4vw,15px);opacity:.85}
+.award .bl{font-size:14px;line-height:1.5;opacity:.75}
+
+.scrollhint{
+  position:absolute;left:50%;bottom:calc(var(--pad) * .6);transform:translateX(-50%);
+  font-family:var(--mono);font-size:10px;letter-spacing:.28em;text-transform:uppercase;opacity:.4;
+  animation:bob 2.4s ease-in-out infinite;
+}
+@keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,7px)}}
+
+svg{display:block;width:100%;height:auto;overflow:visible}
+
+/* ---------- two-person components ---------- */
+/* The split is the DM's leaderboard: two blocks sized by share, sitting
+   against each other. Stacks on phones so neither half gets unreadably thin. */
+.split{display:flex;flex-direction:column;gap:4px;min-height:clamp(200px,42vh,340px)}
+@media (min-width:700px){.split{flex-direction:row}}
+.half{
+  display:flex;flex-direction:column;justify-content:center;
+  padding:clamp(16px,3vw,30px);color:var(--ink);min-height:76px;
+}
+.half .hn{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.7}
+.half .hv{font-size:clamp(34px,7vw,72px);font-weight:900;letter-spacing:-.04em;line-height:1;margin-top:.15em;font-variant-numeric:tabular-nums}
+.half .hs{font-family:var(--mono);font-size:11px;letter-spacing:.1em;opacity:.7;margin-top:.7em}
+
+/* Diverging monthly share: one column per month, split at the midline. */
+.balance{display:flex;align-items:stretch;gap:1px;height:clamp(150px,30vh,260px)}
+.bcol{flex:1;display:flex;flex-direction:column;min-width:2px}
+.bup,.bdn{width:100%}
+.bdn{opacity:.72}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  .rv{opacity:1;transform:none}
+}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <div class="gate-title">
+    <span>__GATE_PRE__</span>
+    <span class="blank-wrap">
+      <input id="pw" type="password" autocomplete="off"
+             autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Password">
+    </span>__GATE_POST__
+  </div>
+  <button id="pw-show" type="button" aria-pressed="false">Show</button>
+  <button id="gate-go">Open</button>
+  <div id="gate-err" role="status" aria-live="polite"></div>
+  <div class="gate-sub">__GATE_SUB__</div>
+</div>
+
+<div id="app"><div class="deck" id="deck"></div></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   Per-chat configuration. render_site.py rewrites everything between the
+   markers below when it generates each page. The placeholder values kept
+   here keep this file openable on its own while you edit the design.
+   ===================================================================== */
+/*SITE:START*/
+const SITE = {
+  "kind": "group",
+  "title": "The Group Chat",
+  "eyebrow": "The Group Chat",
+  "clockHeadline": "This chat<br>does not sleep",
+  "blank": null
+};
+/*SITE:END*/
+
+/* A chat needs a real rename history before the blank reads as a device
+   rather than an empty box. Below this it degrades to a stat line. */
+const BLANK_MIN_RENAMES = 5;
+
+/* =====================================================================
+   Decryption. Container: "STW1" | iters(u32be) | salt(16) | iv(12) | ct
+   Payload is gzipped JSON. Nothing here compares the password to a
+   string — a wrong password simply fails to decrypt.
+   ===================================================================== */
+const MAGIC = "STW1";
+
+async function unlock(password){
+  const res = await fetch("wrapped.enc", {cache:"no-store"});
+  if(!res.ok) throw new Error("Could not load data (" + res.status + ")");
+  const raw = Uint8Array.from(atob((await res.text()).trim()), c => c.charCodeAt(0));
+
+  if(String.fromCharCode(...raw.slice(0,4)) !== MAGIC) throw new Error("Bad data file");
+  const iters = new DataView(raw.buffer).getUint32(4);
+  const salt = raw.slice(8,24), iv = raw.slice(24,36), body = raw.slice(36);
+
+  // Must match encrypt.py normalize(): trimmed and uppercased, so an
+  // autocapitalized or lowercase entry still unlocks.
+  const norm = String(password).trim().toUpperCase();
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(norm),
+                                             "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    {name:"PBKDF2", salt, iterations:iters, hash:"SHA-256"},
+    base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+
+  const plain = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, body);
+
+  if(typeof DecompressionStream !== "function") throw new Error("Browser too old");
+  const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(stream).text());
+}
+
+/* ---------------------------------------------------------------- gate */
+const gate = document.getElementById("gate");
+const pw   = document.getElementById("pw");
+const go   = document.getElementById("gate-go");
+const err  = document.getElementById("gate-err");
+
+async function attempt(){
+  const v = pw.value;
+  if(!v) return;
+  go.disabled = true; err.textContent = "Decrypting…";
+  try{
+    const data = await unlock(v);
+    err.textContent = "";
+    render(data);
+    gate.classList.add("away");
+    document.getElementById("app").classList.add("on");
+    requestAnimationFrame(markScrollers);   // widths are only real once visible
+    setTimeout(() => gate.remove(), 800);
+  }catch(e){
+    go.disabled = false;
+    const msg = String(e && e.message || e);
+    err.textContent = /old/.test(msg) ? "This browser can't open it — try Safari or Chrome"
+                    : /load|data file/i.test(msg) ? msg
+                    : "Wrong password";
+    gate.querySelector(".gate-title").classList.add("shake");
+    setTimeout(() => gate.querySelector(".gate-title").classList.remove("shake"), 450);
+    pw.select();
+  }
+}
+const show = document.getElementById("pw-show");
+show.addEventListener("click", () => {
+  const hidden = pw.type === "password";
+  pw.type = hidden ? "text" : "password";
+  show.textContent = hidden ? "Hide" : "Show";
+  show.setAttribute("aria-pressed", String(hidden));
+  pw.focus();
+});
+
+go.addEventListener("click", attempt);
+pw.addEventListener("keydown", e => { if(e.key === "Enter") attempt(); });
+window.addEventListener("load", () => pw.focus());
+
+/* ------------------------------------------------------------ helpers */
+const N  = n => (n == null ? "—" : n.toLocaleString("en-US"));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const D  = ts => new Date(ts*1000).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+const DT = ts => new Date(ts*1000).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric"});
+const H  = h => (h===0?"12am":h<12?h+"am":h===12?"12pm":(h-12)+"pm");
+
+function dur(s){
+  if(s == null) return "—";
+  if(s < 60) return Math.round(s)+"s";
+  if(s < 3600) return Math.round(s/60)+"m";
+  if(s < 86400) return (s/3600).toFixed(1)+"h";
+  return Math.round(s/86400)+"d";
+}
+function el(html){ const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+/* ---- derived copy ----------------------------------------------------
+   These read off the data rather than the config on purpose. A chat that
+   ran 18 months should not say "Four years" because a config string went
+   stale, and every one of these strings names a length or a count. */
+const WORDS = ["zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten"];
+const word = n => WORDS[n] || N(n);
+
+/* "Four years" / "18 months" — months until the number of years is worth
+   rounding to, which for a chat under ~18 months it never is. */
+function spanPhrase(days){
+  if(days < 548) return `${Math.round(days/30.44)} months`;
+  return `${word(Math.round(days/365.25))} years`;
+}
+const peoplePhrase = n => `${word(n)} ${n === 1 ? "person" : "people"}`;
+
+let PEOPLE = [], COLORS = {};
+const cvar = p => COLORS[p] || "#888";
+
+/* section builder: `bg`/`fg` set the full-bleed color field */
+function section(bg, fg, inner, opts){
+  const o = opts || {};
+  const s = document.createElement("section");
+  s.style.setProperty("--bg", bg);
+  s.style.setProperty("--fg", fg);
+  s.innerHTML = inner;
+  if(o.hint) s.insertAdjacentHTML("beforeend", '<div class="scrollhint">scroll</div>');
+  return s;
+}
+
+/* nameColor defaults to the section's own foreground: person colors vibrate
+   badly when set against another member's full-bleed color field. */
+function barRow(name, value, max, color, label, nameColor){
+  return `<div class="bar">
+    <div class="who" style="color:${nameColor || "currentColor"}">${esc(name)}</div>
+    <div class="track"><div class="fill" data-w="${max ? (100*value/max) : 0}" style="background:${color}"></div></div>
+    <div class="v">${esc(label != null ? label : N(value))}</div>
+  </div>`;
+}
+
+/* `colored` only on neutral (ink/bone) fields — a person's color on another
+   person's full-bleed field ranges from unreadable to invisible. */
+function rankTable(title, obj, fmt, colored){
+  const rows = PEOPLE.map(p => [p, obj[p]]).filter(r => r[1] != null)
+                     .sort((a,b) => (b[1]||0)-(a[1]||0));
+  return `<div><h3>${esc(title)}</h3><div class="scroller"><table><tbody>${
+    rows.map(([p,v]) => `<tr><td${colored?` style="color:${cvar(p)}"`:""}>${esc(p)}</td><td>${esc(fmt?fmt(v):N(v))}</td></tr>`).join("")
+  }</tbody></table></div></div>`;
+}
+
+/* =====================================================================
+   Render
+
+   Every section is a named function taking one context object, and the
+   page is the list of them for this chat's kind. A DM and a group chat
+   share most sections but not all: a two-person leaderboard is not a
+   ranking, and a DM has no group name to cycle through.
+   ===================================================================== */
+function context(d, add){
+  const V = d.volume, L = d.language, R = d.reactions, RP = d.replies,
+        DY = d.dynamics, B = d.behavior, M = d.media, S = d.superlatives,
+        DUO = d.duo || null;
+  const rank  = obj => PEOPLE.slice().sort((a,b) => (obj[b]||0)-(obj[a]||0));
+  const maxOf = obj => Math.max(...PEOPLE.map(p => obj[p]||0));
+  return {d, add, V, L, R, RP, DY, B, M, S, DUO, rank, maxOf};
+}
+
+function render(d){
+  PEOPLE = d.meta.people;
+  COLORS = d.colors;
+  const deck = document.getElementById("deck");
+  const add  = s => deck.appendChild(s);
+  const C = context(d, add);
+  (SECTIONS[SITE.kind] || SECTIONS.group).forEach(fn => fn(C));
+  drawRace(d);
+  observe();
+}
+
+/* ---- 1. opening ---- */
+function secOpening(C){
+  const {add, V} = C;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">${esc(SITE.eyebrow)}</div>
+      <div class="huge" data-count="${V.total}">0</div>
+      <h2 style="margin-top:.28em">messages.<br>${esc(spanPhrase(V.span_days))}.<br>${esc(peoplePhrase(PEOPLE.length))}.</h2>
+      <p class="lede">Every message this ${SITE.kind === "dm" ? "conversation" : "group chat"} has ever sent, from
+      ${esc(D(V.first.ts))} to ${esc(D(V.last.ts))}. Nothing sampled, nothing skipped.</p>
+      <div class="stat-row">
+        <div class="stat"><div class="n" data-count="${V.span_days}">0</div><div class="l">days</div></div>
+        <div class="stat"><div class="n" data-count="${V.active_days}">0</div><div class="l">days with texts</div></div>
+        <div class="stat"><div class="n">${V.avg_per_active_day}</div><div class="l">per active day</div></div>
+      </div>
+    </div>`, {hint:true}));
+}
+
+/* ---- 2. the first message ---- */
+function secFirst(C){
+  const {add, V} = C;
+  // Which years to name, and whether "then it went quiet" is even true,
+  // depend on the chat: some open loud and never stop.
+  const yrs = Object.keys(V.by_year);
+  const quiet = V.longest_silence && V.longest_silence.days > 30;
+  const opening = yrs.length >= 2
+    ? `${quiet ? "Then it went quiet. " : ""}${N(V.by_year[yrs[0]] || 0)} messages in ${esc(yrs[0])},
+       ${N(V.by_year[yrs[1]] || 0)} in all of ${esc(yrs[1])}${quiet ? " &mdash; and the longest silence in the" : " &mdash; and the longest silence in the"}
+       chat's history ran <strong>${V.longest_silence ? V.longest_silence.days : "?"} days</strong>.`
+    : `${N(V.by_year[yrs[0]] || 0)} messages in ${esc(yrs[0])}, and the longest silence
+       ran <strong>${V.longest_silence ? V.longest_silence.days : "?"} days</strong>.`;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">It started here</div>
+      <h2>${esc(D(V.first.ts))}</h2>
+      <div class="quote" style="border-color:${cvar(V.first.person)}">
+        <div class="t">${esc(V.first.text || "(no text)")}</div>
+        <div class="m">${esc(V.first.person)} &middot; the very first message</div>
+      </div>
+      <p class="lede">${opening}</p>
+      ${V.longest_silence ? `
+      <div class="quote" style="border-color:${cvar(V.longest_silence.breaker.person)};margin-top:2em">
+        <div class="t">${esc(V.longest_silence.breaker.text || "(no text)")}</div>
+        <div class="m">${esc(V.longest_silence.breaker.person)} breaks ${V.longest_silence.days} days of silence</div>
+      </div>` : ""}
+    </div>`));
+}
+
+/* ---- 3. the blank (signature) ----
+   Only for a chat whose name has a removable middle AND enough renames to
+   be worth cycling. Everything else gets the count folded in elsewhere. */
+function secBlank(C){
+  const {add, d} = C;
+  const rn = d.renames || [];
+  if(!SITE.blank || rn.length < BLANK_MIN_RENAMES) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">${rn.length} names &middot; one joke</div>
+      <div class="blankline">${esc(SITE.blank.prefix)}<span class="fill" id="blankfill">____</span>${esc(SITE.blank.suffix)}</div>
+      <p class="lede" style="margin-top:1.4em">The chat never kept a name for long. Here is every
+      one it wore, in order.${d.renames_hidden ? ` <span class="dim">(${d.renames_hidden} left off.)</span>` : ""}</p>
+      <div class="names" id="namelist">
+        ${rn.map(r => `<div><span>${esc(D(r.ts))}</span><span>${esc(r.title)}</span></div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 3b. names, for a chat with a handful of renames and no blank ---- */
+function secNames(C){
+  const {add, d} = C;
+  const rn = d.renames || [];
+  if(SITE.blank && rn.length >= BLANK_MIN_RENAMES) return;   // secBlank owns it
+  if(rn.length < 2) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">${rn.length} names</div>
+      <h2>The chat kept<br>changing its name</h2>
+      <div class="names" style="margin-top:1.6em">
+        ${rn.map(r => `<div><span>${esc(D(r.ts))}</span><span>${esc(r.title)}</span></div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 4. leaderboard ---- */
+function secLeaderboard(C){
+  const {add, V, rank, maxOf} = C;
+  const order = rank(V.per_person), top = order[0], last = order[order.length-1];
+  const mx = maxOf(V.per_person);
+  // "It wasn't close" is a claim, and in a tight chat it is simply false.
+  const gap = (V.share[top] || 0) - (V.share[order[1]] || 0);
+  const ratio = V.per_person[last] ? V.per_person[top] / V.per_person[last] : 0;
+  add(section(cvar(top), "var(--ink)", `
+    <div class="rv">
+      <div class="eyebrow">The leaderboard</div>
+      <h2>${esc(top)} won.<br>${gap >= 5 ? "It wasn't close." : "Barely."}</h2>
+      <div class="bars" style="margin-top:1.6em">
+        ${order.map(p => barRow(p, V.per_person[p], mx, p===top?"var(--ink)":cvar(p),
+            N(V.per_person[p]) + "  ·  " + V.share[p] + "%")).join("")}
+      </div>
+      <p class="lede" style="margin-top:2em">${esc(top)} sent ${V.share[top]}% of everything${
+        ratio >= 1.5 ? ` &mdash;\n      ${ratio.toFixed(0)}&times; more than\n      ${esc(last)}` : ""}.</p>
+    </div>`));
+}
+
+/* ---- 5. the race ---- */
+function secRace(C){
+  C.add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Cumulative messages, month by month</div>
+      <h2>The race</h2>
+      <div id="race"></div>
+    </div>`));
+}
+
+/* ---- 6. volume by year ---- */
+function secYears(C){
+  const {add, V, S} = C;
+  const yrs = Object.keys(V.by_year), ymax = Math.max(...yrs.map(y => V.by_year[y]));
+  const loudest = yrs.reduce((a,b) => (V.by_year[b] > V.by_year[a] ? b : a), yrs[0]);
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Volume by year</div>
+      <h2>${esc(loudest)} was<br>the loud year</h2>
+      <div class="bars" style="margin-top:1.6em">
+        ${yrs.map(y => barRow(y, V.by_year[y], ymax, "var(--ink)")).join("")}
+      </div>
+      <p class="lede" style="margin-top:2em">The busiest single day was
+      <strong>${esc(V.busiest_days[0].d)}</strong> with ${N(V.busiest_days[0].v)} messages.
+      The busiest single <em>hour</em> was ${esc(S.busiest_hour.hour)} &mdash;
+      ${N(S.busiest_hour.n)} messages in sixty minutes.</p>
+    </div>`));
+}
+
+/* ---- 7. the clock ---- */
+function secClock(C){
+  const {add, V, B, rank} = C;
+  const hmax = Math.max(...V.by_hour);
+  const owls = rank(B.night_rate).slice(0, Math.min(3, PEOPLE.length));
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Every message, by hour of day</div>
+      <h2>${SITE.clockHeadline}</h2>
+      <div class="hourbars">${V.by_hour.map(v =>
+        `<div data-h="${100*v/hmax}" style="height:0"></div>`).join("")}</div>
+      <div class="hourlabels"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>
+      <div class="grid g${owls.length}" style="margin-top:2.4em">
+        ${owls.map(p => `
+        <div class="card" style="border-color:${cvar(p)}">
+          <div class="k">Night owl</div>
+          <div class="v" style="color:${cvar(p)}">${B.night_rate[p]}%</div>
+          <div class="s">${esc(p)} &mdash; ${N(B.night_owl[p])} messages between midnight and 5am.
+          Peaks at ${esc(H(B.peak_hour[p]))}.</div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 8. per-person ---- */
+function secPeople(C){
+  const {add, d} = C;
+  PEOPLE.forEach(p => {
+    const P = d.people[p];
+    add(section(cvar(p), "var(--ink)", `
+      <div class="rv">
+        <div class="eyebrow">${esc(p)}</div>
+        <div class="huge" data-count="${P.messages}">0</div>
+        <h3 style="margin-top:.5em;font-size:clamp(15px,3vw,22px);opacity:.8">
+          messages &middot; ${P.share}% of the chat &middot; ${N(P.words)} words</h3>
+        <div class="grid gstats" style="margin-top:2em">
+          <div class="card"><div class="k">Peak hour</div><div class="v">${esc(H(P.peak_hour))}</div></div>
+          <div class="card"><div class="k">Median reply</div><div class="v">${esc(dur(P.median_response_sec))}</div></div>
+          <div class="card"><div class="k">Avg length</div><div class="v">${P.avg_len}</div><div class="s">characters</div></div>
+          <div class="card"><div class="k">Reactions got</div><div class="v">${N(P.reactions_received)}</div></div>
+          <div class="card"><div class="k">Double texts</div><div class="v">${N(P.double_texts)}</div></div>
+          <div class="card"><div class="k">Longest run</div><div class="v">${N(P.longest_monologue)}</div><div class="s">in a row, uninterrupted</div></div>
+        </div>
+        ${P.signature_words.length ? `
+        <div style="margin-top:2em">
+          <div class="tag">Words only ${esc(p)} says</div>
+          <div class="chips">${P.signature_words.map(w =>
+            `<span class="chip">${esc(w.k)} <span style="opacity:.5">${w.v}</span></span>`).join("")}</div>
+        </div>` : ""}
+        <div style="margin-top:1.6em">
+          <div class="tag">Most-used emoji</div>
+          <div class="chips">${P.top_emoji.length
+            ? P.top_emoji.map(e => `<span class="chip">${esc(e.k)} <span style="opacity:.5">${e.v}</span></span>`).join("")
+            : '<span class="chip">none</span>'}</div>
+        </div>
+      </div>`));
+  });
+}
+
+/* ---- 9. reactions ---- */
+function secReactions(C){
+  const {add, R, rank, maxOf} = C;
+  const rmx = maxOf(R.received);
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">${N(R.total)} tapbacks</div>
+      <h2>Who got<br>the love</h2>
+      <div class="bars" style="margin-top:1.4em">
+        ${rank(R.received).map(p => barRow(p, R.received[p], rmx, cvar(p), null, cvar(p))).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2.4em">
+        ${rankTable("Reactions given", R.given, null, true)}
+        ${rankTable("😂 laughs received", R.laugh_received, null, true)}
+      </div>
+    </div>`));
+}
+
+/* reaction matrix */
+function secMatrix(C){
+  const {add, V, R, maxOf} = C;
+  const rmx = maxOf(R.received);
+  const selfRx = PEOPLE.reduce((s,p) => s + ((R.matrix[p]||{})[p]||0), 0);
+  const selfTop = PEOPLE.map(p => [p, (R.matrix[p]||{})[p]||0])
+                        .sort((a,b) => b[1]-a[1])[0];
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Rows react to columns</div>
+      <h2>Who reacts<br>to whom</h2>
+      <div class="scroller over" style="margin-top:1.6em"><table class="wide">
+        <thead><tr><th></th>${PEOPLE.map(p =>
+          `<th style="color:${cvar(p)}">${esc(p.slice(0,3))}</th>`).join("")}</tr></thead>
+        <tbody>${PEOPLE.map(a => `<tr><td style="color:${cvar(a)}">${esc(a)}</td>${
+          PEOPLE.map(b => {
+            const v = (R.matrix[a]||{})[b]||0;
+            const o = rmx ? Math.min(1, v/Math.max(1,rmx/2)) : 0;
+            return `<td style="background:color-mix(in srgb, ${cvar(a)} ${Math.round(o*70)}%, transparent)">${v||"·"}</td>`;
+          }).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+      <div class="swipe">Swipe the table sideways &rarr;</div>
+      <p class="lede" style="margin-top:1.6em">${esc(spanPhrase(V.span_days))} of acknowledgement. The diagonal is people
+      reacting to their <em>own</em> messages &mdash; ${N(selfRx)} times in total${
+        selfTop && selfTop[1] ? `,\n      ${N(selfTop[1])} of them ${esc(selfTop[0])}` : ""}.</p>
+    </div>`));
+}
+
+/* most reacted */
+function secMostReacted(C){
+  const {add, R} = C;
+  if(!(R.most_reacted && R.most_reacted.length)) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Most-reacted messages of all time</div>
+      <h2>Peak content</h2>
+      ${R.most_reacted.slice(0,6).map(m => `
+      <div class="quote" style="border-color:${cvar(m.person)}">
+        <div class="t">${esc(m.text.slice(0,240))}</div>
+        <div class="m">${esc(m.person)} &middot; ${m.n} reactions &middot; ${esc(D(m.ts))}</div>
+      </div>`).join("")}
+    </div>`));
+}
+
+/* ---- 10. replies ---- */
+function secReplies(C){
+  const {add, RP} = C;
+  // The fastest replier owns this section's color field.
+  const bySpeed = PEOPLE.slice().sort((a,b) =>
+    (RP.median_response_sec[a] ?? 1e9) - (RP.median_response_sec[b] ?? 1e9));
+  const fastest = bySpeed[0];
+  add(section(cvar(fastest),"var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">${N(RP.total)} threaded replies</div>
+      <h2>${esc(fastest)} answers<br>fastest</h2>
+      <div class="bars" style="margin-top:1.4em">
+        ${bySpeed.map(p => barRow(p, 1/(RP.median_response_sec[p]||1e9),
+                 1/Math.min(...PEOPLE.map(x => RP.median_response_sec[x]||1e9)),
+                 p===fastest?"var(--ink)":cvar(p), dur(RP.median_response_sec[p]))).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2em">
+        ${rankTable("Replies received", RP.received)}
+        ${rankTable("Replies sent", RP.sent)}
+      </div>
+    </div>`));
+}
+
+function secMostReplied(C){
+  const {add, RP} = C;
+  if(!(RP.most_replied && RP.most_replied.length)) return;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Most-replied-to messages</div>
+      <h2>Conversation<br>starters</h2>
+      ${RP.most_replied.slice(0,6).map(m => `
+      <div class="quote" style="border-color:${cvar(m.person)}">
+        <div class="t">${esc(m.text.slice(0,240))}</div>
+        <div class="m">${esc(m.person)} &middot; ${m.n} replies &middot; ${esc(D(m.ts))}</div>
+      </div>`).join("")}
+    </div>`));
+}
+
+/* ---- 11. words ---- */
+function secWords(C){
+  const {add, V, L} = C;
+  const topEmoji = L.emoji_overall.length ? L.emoji_overall[0].k : null;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Emoji, all ${esc(spanPhrase(V.span_days).toLowerCase())}</div>
+      <h2>${topEmoji ? `The chat<br>runs on ${esc(topEmoji)}` : "The words"}</h2>
+      <div class="chips" style="margin-top:1.2em">
+        ${L.emoji_overall.slice(0,14).map(e =>
+          `<span class="chip" style="font-size:clamp(13px,3vw,18px)">${esc(e.k)} <span style="opacity:.5">${N(e.v)}</span></span>`).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2.6em">
+        ${rankTable("ALL CAPS messages", L.caps, null, true)}
+        ${rankTable("Questions asked", L.questions, null, true)}
+        ${rankTable("Swears per 1,000 msgs", L.profanity_per_1k, null, true)}
+        ${rankTable("Messages with a laugh", L.laughs, null, true)}
+      </div>
+    </div>`));
+}
+
+/* ---- 12. monologues ---- */
+function secMonologues(C){
+  const {add, DY, rank} = C;
+  const topMono = rank(DY.longest_monologue)[0];
+  const ex = DY.monologue_example[topMono];
+  add(section(cvar(topMono),"var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Talking to nobody</div>
+      <h2>${esc(topMono)} once sent<br>${N(DY.longest_monologue[topMono])} in a row</h2>
+      ${ex ? `<div style="margin-top:1.4em;max-height:38vh;overflow-y:auto">
+        ${ex.texts.slice(0,9).map(t =>
+          `<div class="quote" style="border-color:var(--ink);margin:.55em 0">
+             <div class="t" style="font-size:clamp(13px,2.3vw,17px)">${esc(t.slice(0,170))}</div>
+           </div>`).join("")}
+      </div><div class="tag" style="margin-top:.8em">${esc(DT(ex.ts))} &middot; nobody replied</div>` : ""}
+      <div class="grid g2" style="margin-top:2em">
+        ${rankTable("Longest streak alone", DY.longest_monologue)}
+        ${rankTable("Double-texts", DY.double_texts)}
+      </div>
+    </div>`));
+}
+
+/* ---- 13. media ---- */
+function secMedia(C){
+  const {add, M, rank, maxOf} = C;
+  const photos = {}; PEOPLE.forEach(p => photos[p] = (M.per_person[p]||{}).photo||0);
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">${N(M.total_attachments)} attachments</div>
+      <h2>Photos, videos,<br>and receipts</h2>
+      <div class="bars" style="margin-top:1.4em">
+        ${rank(photos).map(p => barRow(p, photos[p], maxOf(photos), cvar(p), null, cvar(p))).join("")}
+      </div>
+      <div class="grid g3" style="margin-top:2.4em">
+        <div class="card"><div class="k">Videos</div><div class="v">${N(PEOPLE.reduce((s,p)=>s+((M.per_person[p]||{}).video||0),0))}</div></div>
+        <div class="card"><div class="k">GIFs</div><div class="v">${N(PEOPLE.reduce((s,p)=>s+((M.per_person[p]||{}).gif||0),0))}</div></div>
+        <div class="card"><div class="k">Edited messages</div><div class="v">${N(PEOPLE.reduce((s,p)=>s+(M.edited[p]||0),0))}</div></div>
+      </div>
+    </div>`));
+}
+
+/* ---- 14. eras (agent) ---- */
+function secEras(C){
+  const {add, d} = C;
+  if(!(d.eras && d.eras.length)) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">The chat had phases</div>
+      <h2>Eras</h2>
+      <div style="max-height:64vh;overflow-y:auto;margin-top:1em">
+        ${d.eras.map((e,i) => `
+        <div class="era">
+          <div class="no">${String(i+1).padStart(2,"0")}</div>
+          <div>
+            <div class="nm">${esc(e.name)}</div>
+            <div class="rg">${esc(e.start)} → ${esc(e.end)} &middot; ${N(e.messages)} messages</div>
+            <div class="sm">${esc(e.summary)}</div>
+            ${(e.evidence||[]).slice(0,2).map(q =>
+              `<div class="quote" style="margin:.9em 0 0"><div class="t"
+                 style="font-size:clamp(13px,2.2vw,16px);font-weight:500">${esc(q.slice(0,180))}</div></div>`).join("")}
+          </div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 15. running bits (agent) ---- */
+function secBits(C){
+  const {add, d} = C;
+  if(!(d.bits && d.bits.running_bits && d.bits.running_bits.length)) return;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Things that kept happening</div>
+      <h2>Running bits</h2>
+      <div class="grid g2" style="margin-top:1.4em;max-height:62vh;overflow-y:auto">
+        ${d.bits.running_bits.map(b => `
+        <div class="card" style="border-color:${cvar(b.owner)}">
+          <div class="k" style="color:${cvar(b.owner)}">${esc(b.owner)}${b.count?" · "+b.count+"×":""}</div>
+          <div style="font-size:clamp(16px,2.8vw,21px);font-weight:800;margin:.4em 0 .3em">${esc(b.name)}</div>
+          <div class="s">${esc(b.description)}</div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+function secCatchphrases(C){
+  const {add, d} = C;
+  if(!(d.bits && d.bits.catchphrases && d.bits.catchphrases.length)) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Said over and over</div>
+      <h2>Catchphrases</h2>
+      <div class="grid g2" style="margin-top:1.4em;max-height:62vh;overflow-y:auto">
+        ${d.bits.catchphrases.map(c => `
+        <div class="card" style="border-color:${cvar(c.who)}">
+          <div style="font-size:clamp(16px,2.8vw,22px);font-weight:800">&ldquo;${esc(c.phrase)}&rdquo;</div>
+          <div class="k" style="margin-top:.5em;color:${cvar(c.who)}">${esc(c.who)}${c.count?" · "+N(c.count)+"×":""}</div>
+          ${c.note?`<div class="s">${esc(c.note)}</div>`:""}
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 16. hall of fame (agent) ---- */
+function secHallOfFame(C){
+  const {add, d} = C;
+  if(!(d.bits && d.bits.hall_of_fame && d.bits.hall_of_fame.length)) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Hall of fame</div>
+      <h2>Never<br>forgotten</h2>
+      <div style="max-height:64vh;overflow-y:auto;margin-top:1em">
+        ${d.bits.hall_of_fame.map(q => `
+        <div class="quote" style="border-color:${cvar(q.person)}">
+          <div class="t">${esc(q.text.slice(0,260))}</div>
+          <div class="m">${esc(q.person)}${q.why?" · "+esc(q.why):""}</div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- 17. awards (agent) ---- */
+function secAwards(C){
+  const {add, d} = C;
+  if(!(d.awards && d.awards.awards && d.awards.awards.length)) return;
+  PEOPLE.forEach(p => {
+    const mine = d.awards.awards.filter(a => a.person === p);
+    if(!mine.length) return;
+    add(section(cvar(p),"var(--ink)",`
+      <div class="rv">
+        <div class="eyebrow">Awards &middot; ${esc(p)}</div>
+        <h2>${esc(p)}</h2>
+        <div class="grid g2" style="margin-top:1.2em">
+          ${mine.map(a => `
+          <div class="award">
+            <div class="ti">${esc(a.title)}</div>
+            <div class="st">${esc(a.stat)}</div>
+            <div class="bl">${esc(a.blurb)}</div>
+          </div>`).join("")}
+        </div>
+      </div>`));
+  });
+
+  if(d.awards.group_awards && d.awards.group_awards.length){
+    add(section("var(--ink)","var(--bone)",`
+      <div class="rv">
+        <div class="eyebrow">${SITE.kind === "dm" ? "Shared awards" : "Group awards"}</div>
+        <h2>${SITE.kind === "dm" ? "Both of you" : "All of you"}</h2>
+        <div class="grid g2" style="margin-top:1.2em">
+          ${d.awards.group_awards.map(a => `
+          <div class="award">
+            <div class="ti">${esc(a.title)}</div>
+            <div class="st">${esc(a.stat)}</div>
+            <div class="bl">${esc(a.blurb)}</div>
+          </div>`).join("")}
+        </div>
+      </div>`));
+  }
+}
+
+/* ---- 18. close ---- */
+function secClose(C){
+  const {add, d, V} = C;
+  const rn = d.renames || [];
+  const showBlank = SITE.blank && rn.length >= BLANK_MIN_RENAMES;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Still going</div>
+      <div class="huge" data-count="${V.total}">0</div>
+      <h2 style="margin-top:.3em">and counting</h2>
+      <div class="quote" style="border-color:${cvar(V.last.person)};margin-top:1.6em">
+        <div class="t">${esc(V.last.text || "(no text)")}</div>
+        <div class="m">${esc(V.last.person)} &middot; ${esc(D(V.last.ts))} &middot; most recent message</div>
+      </div>
+      ${showBlank ? `
+      <div class="blankline" style="margin-top:2.4em;font-size:clamp(19px,4.4vw,44px)">
+        ${esc(SITE.blank.prefix)}<span class="fill">____</span>${esc(SITE.blank.suffix)}
+      </div>` : ""}
+    </div>`));
+}
+
+/* =====================================================================
+   DM-only sections.
+
+   Two people do not have a leaderboard, a group name, or an NxN matrix
+   worth drawing. What they do have is turn-taking, silence, and who
+   reaches out first — none of which a group chat page shows.
+   ===================================================================== */
+
+/* ---- the split (replaces the leaderboard: no ranking language) ---- */
+function secSplit(C){
+  const {add, V} = C;
+  const [a, b] = PEOPLE;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Who said more</div>
+      <h2>${V.share[a] === V.share[b] ? "Dead even" : `${esc(V.share[a] > V.share[b] ? a : b)} talks more`}</h2>
+      <div class="split" style="margin-top:1.8em">
+        ${PEOPLE.map(p => `
+        <div class="half" style="flex:${Math.max(5, V.share[p])};background:${cvar(p)}">
+          <div class="hn">${esc(p)}</div>
+          <div class="hv">${V.share[p]}%</div>
+          <div class="hs">${N(V.per_person[p])} messages</div>
+        </div>`).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2.4em">
+        ${rankTable("Words written", V.words, null, true)}
+        ${rankTable("Characters typed", V.chars, null, true)}
+      </div>
+    </div>`));
+}
+
+/* ---- balance over time ---- */
+function secBalance(C){
+  const {add, DUO} = C;
+  if(!DUO || !DUO.balance_by_month.length) return;
+  const [a] = PEOPLE;
+  const rows = DUO.balance_by_month;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Share of each month, ${esc(PEOPLE[0])} above the line</div>
+      <h2>Who carried<br>which month</h2>
+      <div class="balance" style="margin-top:1.6em">
+        ${rows.map(r => `<div class="bcol" title="${esc(r.m)} · ${N(r.total)} messages">
+          <div class="bup" style="height:${(r[a]||0).toFixed(1)}%;background:${cvar(PEOPLE[0])}"></div>
+          <div class="bdn" style="height:${(100-(r[a]||0)).toFixed(1)}%;background:${cvar(PEOPLE[1])}"></div>
+        </div>`).join("")}
+      </div>
+      <div class="hourlabels"><span>${esc(rows[0].m)}</span><span>${esc(rows[rows.length-1].m)}</span></div>
+      <p class="lede" style="margin-top:2em">Every month, split by who sent what. The line does not sit
+      still &mdash; one of you carries a stretch, then the other does.</p>
+    </div>`));
+}
+
+/* ---- who texts first ---- */
+function secWhoStarts(C){
+  const {add, DUO, DY} = C;
+  if(!DUO) return;
+  const lead = PEOPLE.slice().sort((x,y) => DUO.starter_share[y]-DUO.starter_share[x])[0];
+  add(section(cvar(lead),"var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Who breaks the silence</div>
+      <h2>${esc(lead)} texts<br>first</h2>
+      <div class="bars" style="margin-top:1.6em">
+        ${PEOPLE.map(p => barRow(p, DUO.starter_share[p], 100, p===lead?"var(--ink)":cvar(p),
+            DUO.starter_share[p] + "%")).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2.4em">
+        ${rankTable("Conversations started", DY.conversation_starters)}
+        ${rankTable("Conversations ended", DY.conversation_enders)}
+      </div>
+      <p class="lede" style="margin-top:2em">${esc(lead)} opens ${DUO.starter_share[lead]}% of conversations,
+      typically after ${esc(dur(DUO.opener_silence_sec[lead]))} of quiet.</p>
+    </div>`));
+}
+
+/* ---- the response-time race ---- */
+function secTurnLatency(C){
+  const {add, DUO} = C;
+  if(!DUO || !DUO.turn_latency[PEOPLE[0]]) return;
+  const med = p => (DUO.turn_latency[p] || {}).median ?? 1e9;
+  const fast = PEOPLE.slice().sort((x,y) => med(x)-med(y))[0];
+  const best = med(fast) || 1;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">Time to answer, every turn &mdash; not just threaded replies</div>
+      <h2>${esc(fast)} replies<br>faster</h2>
+      <div class="bars" style="margin-top:1.6em">
+        ${PEOPLE.map(p => barRow(p, best/(med(p)||1), 1, cvar(p), dur(med(p)), cvar(p))).join("")}
+      </div>
+      <div class="grid g2" style="margin-top:2.4em">
+        ${PEOPLE.map(p => {
+          const t = DUO.turn_latency[p] || {};
+          return `<div class="card" style="border-color:${cvar(p)}">
+            <div class="k" style="color:${cvar(p)}">${esc(p)}</div>
+            <div class="v">${esc(dur(t.median))}</div>
+            <div class="s">Half of ${esc(p)}'s replies land inside ${esc(dur(t.median))}.
+            A quarter inside ${esc(dur(t.p25))}; a quarter take longer than ${esc(dur(t.p75))}.
+            Measured over ${N(t.n)} turns.</div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- double texts / left on read ---- */
+function secLeftOnRead(C){
+  const {add, DUO, DY} = C;
+  if(!DUO) return;
+  const worst = DUO.unanswered_streaks[0];
+  const run = DUO.longest_runs[0];
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">Talking into the void</div>
+      <h2>${run ? `${esc(run.person)} once sent<br>${N(run.n)} in a row` : "Double texts"}</h2>
+      ${run && run.texts.length ? `<div style="margin-top:1.2em;max-height:30vh;overflow-y:auto">
+        ${run.texts.slice(0,6).map(t =>
+          `<div class="quote" style="border-color:${cvar(run.person)};margin:.5em 0">
+             <div class="t" style="font-size:clamp(13px,2.3vw,17px)">${esc(t.slice(0,170))}</div>
+           </div>`).join("")}
+      </div><div class="tag" style="margin-top:.8em">${esc(DT(run.ts))}${
+        run.wait ? ` &middot; ${esc(dur(run.wait))} before a reply` : ""}</div>` : ""}
+      <div class="grid g2" style="margin-top:2.2em">
+        ${rankTable("Double texts", DY.double_texts, null, true)}
+        ${rankTable("Longest run alone", DY.longest_monologue, null, true)}
+      </div>
+      ${worst ? `<p class="lede" style="margin-top:2em">The longest wait after a burst:
+      ${esc(worst.person)} sent ${N(worst.n)} messages and heard nothing for
+      ${esc(dur(worst.wait))}.</p>` : ""}
+    </div>`));
+}
+
+/* ---- silence and streak ---- */
+function secSilence(C){
+  const {add, V, DUO} = C;
+  if(!DUO) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">The gaps</div>
+      <h2>${V.longest_silence ? `${V.longest_silence.days} days<br>of nothing` : "The gaps"}</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="n" data-count="${V.longest_streak.days}">0</div><div class="l">day streak</div></div>
+        <div class="stat"><div class="n" data-count="${V.active_days}">0</div><div class="l">days with texts</div></div>
+        <div class="stat"><div class="n">${V.avg_per_active_day}</div><div class="l">per active day</div></div>
+      </div>
+      <div style="margin-top:2.4em">
+        <div class="tag">Longest silences, and who broke them</div>
+        ${DUO.top_silences.slice(0,4).map(s => `
+        <div class="quote" style="border-color:${cvar(s.breaker.person)}">
+          <div class="t">${esc((s.breaker.text || "(no text)").slice(0,180))}</div>
+          <div class="m">${esc(s.breaker.person)} &middot; after ${s.days} days &middot; ${esc(D(s.breaker.ts))}</div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- head to head (replaces the NxN matrix) ---- */
+function secHeadToHead(C){
+  const {add, R, RP, DUO} = C;
+  if(!DUO) return;
+  const H = DUO.head_to_head;
+  const [a, b] = PEOPLE;
+  const kinds = p => Object.entries(H.reaction_kinds[p] || {}).sort((x,y) => y[1]-x[1]).slice(0,4);
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">${N(R.total)} tapbacks &middot; ${N(RP.total)} threaded replies</div>
+      <h2>Head<br>to head</h2>
+      <div class="grid g2" style="margin-top:1.6em">
+        ${PEOPLE.map(p => `
+        <div class="card" style="border-color:${cvar(p)}">
+          <div class="k" style="color:${cvar(p)}">${esc(p)} &rarr; ${esc(p === a ? b : a)}</div>
+          <div class="v">${N(H.reactions[p])}</div>
+          <div class="s">reactions given${kinds(p).length
+            ? " &middot; mostly " + kinds(p).map(k => `${esc(k[0])} (${k[1]})`).join(", ") : ""}.
+            ${N(H.replies[p])} threaded replies.</div>
+        </div>`).join("")}
+      </div>
+      <p class="lede" style="margin-top:2em">${
+        H.reactions[a] === H.reactions[b]
+          ? "Perfectly matched."
+          : `${esc(H.reactions[a] > H.reactions[b] ? a : b)} reacts more &mdash; ${
+              N(Math.max(H.reactions[a],H.reactions[b]))} to ${N(Math.min(H.reactions[a],H.reactions[b]))}.`
+      }</p>
+    </div>`));
+}
+
+/* ---- shared language ---- */
+function secSharedLanguage(C){
+  const {add, DUO} = C;
+  if(!DUO) return;
+  const S = DUO.shared_vocabulary;
+  if(!S.said_first.length) return;
+  add(section("var(--ink)","var(--bone)",`
+    <div class="rv">
+      <div class="eyebrow">${S.overlap_pct}% of your top words are the same</div>
+      <h2>Who said it<br>first</h2>
+      <p class="lede">Words you both use constantly &mdash; and which of you was using them
+      first, by how long.</p>
+      <div class="grid g2" style="margin-top:1.6em;max-height:56vh;overflow-y:auto">
+        ${S.said_first.map(w => `
+        <div class="card" style="border-color:${cvar(w.who)}">
+          <div style="font-size:clamp(18px,3.4vw,28px);font-weight:900">${esc(w.word)}</div>
+          <div class="k" style="margin-top:.5em;color:${cvar(w.who)}">${esc(w.who)} &middot; ${N(w.lead_days)} days earlier</div>
+          <div class="s">${N(w.n)} uses between you.</div>
+        </div>`).join("")}
+      </div>
+    </div>`));
+}
+
+/* ---- first message of each year ---- */
+function secFirsts(C){
+  const {add, DUO} = C;
+  if(!DUO) return;
+  const years = Object.keys(DUO.firsts.by_year);
+  if(years.length < 2) return;
+  add(section("var(--bone)","var(--ink)",`
+    <div class="rv">
+      <div class="eyebrow">How each year opened</div>
+      <h2>First thing<br>every year</h2>
+      <div style="max-height:64vh;overflow-y:auto;margin-top:1em">
+        ${years.map(y => {
+          const m = DUO.firsts.by_year[y];
+          return `<div class="era">
+            <div class="no">${esc(y)}</div>
+            <div><div class="quote" style="border-color:${cvar(m.person)};margin:0">
+              <div class="t">${esc((m.text || "(no text)").slice(0,200))}</div>
+              <div class="m">${esc(m.person)} &middot; ${esc(D(m.ts))}</div>
+            </div></div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`));
+}
+
+const SECTIONS = {
+  group: [
+    secOpening, secFirst, secBlank, secNames, secLeaderboard, secRace, secYears,
+    secClock, secPeople, secReactions, secMatrix, secMostReacted, secReplies,
+    secMostReplied, secWords, secMonologues, secMedia, secEras, secBits,
+    secCatchphrases, secHallOfFame, secAwards, secClose,
+  ],
+  dm: [
+    secOpening, secFirst, secSplit, secRace, secBalance, secYears, secClock,
+    secPeople, secWhoStarts, secTurnLatency, secLeftOnRead, secSilence,
+    secHeadToHead, secMostReacted, secMostReplied, secWords, secSharedLanguage,
+    secFirsts, secMedia, secEras, secBits, secCatchphrases, secHallOfFame,
+    secAwards, secClose,
+  ],
+};
+
+/* ---------------------------------------------------- cumulative race */
+function drawRace(d){
+  const host = document.getElementById("race");
+  if(!host) return;
+  const race = d.volume.race, P = d.meta.people;
+  if(!race.length) return;
+
+  const W = 1000, Hh = 460, m = {t:16, r:96, b:34, l:8};
+  const maxY = Math.max(...race.map(r => Math.max(...P.map(p => r[p]||0))));
+  const x = i => m.l + (W-m.l-m.r) * (i/(race.length-1));
+  const y = v => m.t + (Hh-m.t-m.b) * (1 - v/maxY);
+
+  const paths = P.map(p => {
+    const pts = race.map((r,i) => `${x(i).toFixed(1)},${y(r[p]||0).toFixed(1)}`).join(" ");
+    const end = race[race.length-1][p]||0;
+    return {p, pts, end, ey:y(end)};
+  }).sort((a,b) => a.ey-b.ey);
+
+  // Nudge end labels apart so they never overlap.
+  for(let i=1;i<paths.length;i++){
+    if(paths[i].ey - paths[i-1].ey < 17) paths[i].ey = paths[i-1].ey + 17;
+  }
+
+  // One tick per year, at its January point — no duplicate year at the tail.
+  const seenYear = new Set();
+  const ticks = race.map((r,i) => ({i, m:r.m})).filter(t => {
+    const y = t.m.slice(0,4);
+    if(seenYear.has(y)) return false;
+    seenYear.add(y);
+    return true;
+  });
+
+  host.innerHTML = `
+  <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Cumulative messages per person over time">
+    ${[0,.25,.5,.75,1].map(f => `<line x1="${m.l}" x2="${W-m.r}" y1="${y(maxY*f)}" y2="${y(maxY*f)}"
+        stroke="currentColor" stroke-opacity=".13"/>`).join("")}
+    ${[.5,1].map(f => `<text x="${m.l+4}" y="${y(maxY*f)-6}" fill="currentColor" fill-opacity=".4"
+        font-family="ui-monospace,monospace" font-size="12">${Math.round(maxY*f).toLocaleString()}</text>`).join("")}
+    ${ticks.map(t => `<text x="${x(t.i)}" y="${Hh-10}" fill="currentColor" fill-opacity=".4"
+        font-family="ui-monospace,monospace" font-size="12" text-anchor="middle">${t.m.slice(0,4)}</text>`).join("")}
+    ${paths.map(o => `<polyline class="rline" points="${o.pts}" fill="none" stroke="${cvar(o.p)}"
+        stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`).join("")}
+    ${paths.map(o => `<text x="${W-m.r+10}" y="${o.ey+4}" font-family="ui-monospace,monospace" font-size="13"
+        fill="${cvar(o.p)}">${esc(o.p)} ${o.end.toLocaleString()}</text>`).join("")}
+  </svg>`;
+
+  host.querySelectorAll(".rline").forEach(el => {
+    const len = el.getTotalLength();
+    el.style.strokeDasharray = len;
+    el.style.strokeDashoffset = len;
+    el.dataset.draw = "1";
+  });
+}
+
+/* Flags only the scrollers that actually overflow, so the swipe hint never
+   appears on a table that already fits. Must run while #app is visible —
+   inside display:none everything measures 0 and nothing is ever flagged. */
+function markScrollers(){
+  document.querySelectorAll(".scroller").forEach(s => {
+    s.classList.toggle("over", s.scrollWidth > s.clientWidth + 2);
+  });
+}
+
+/* ------------------------------------------------- scroll reveal + fx */
+function observe(){
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if(!e.isIntersecting) return;
+      e.target.classList.add("in");
+      const s = e.target.closest("section") || e.target;
+
+      s.querySelectorAll("[data-count]").forEach(n => {
+        if(n.dataset.done) return;
+        n.dataset.done = "1";
+        countUp(n, +n.dataset.count, reduce);
+      });
+      s.querySelectorAll(".fill[data-w]").forEach(f => { f.style.width = f.dataset.w + "%"; });
+      s.querySelectorAll(".hourbars div").forEach(b => { b.style.height = b.dataset.h + "%"; });
+      s.querySelectorAll('[data-draw]').forEach(p => {
+        p.style.transition = reduce ? "none" : "stroke-dashoffset 2.2s cubic-bezier(.3,.8,.3,1)";
+        p.style.strokeDashoffset = 0;
+      });
+      io.unobserve(e.target);
+    });
+  }, {threshold:.18});
+
+  document.querySelectorAll(".rv").forEach(n => io.observe(n));
+
+  addEventListener("resize", markScrollers, {passive:true});
+
+  // Cycle the blank through the real names the group actually used.
+  const fill = document.getElementById("blankfill");
+  const list = document.getElementById("namelist");
+  if(fill && list && !reduce){
+    const items = [...list.children];
+    let i = 0;
+    setInterval(() => {
+      if(!items.length) return;
+      items.forEach(n => n.classList.remove("hi"));
+      const node = items[i % items.length];
+      node.classList.add("hi");
+      const t = node.lastElementChild.textContent;
+      const mt = t.match(/NO\s+(.+?)\s+ALLOWED/i);
+      fill.textContent = mt ? mt[1] : t;
+      i++;
+    }, 1400);
+  }
+}
+
+function countUp(node, target, reduce){
+  if(reduce || !isFinite(target)){ node.textContent = N(target); return; }
+  const dur = 1500, t0 = performance.now();
+  (function step(t){
+    const k = Math.min(1, (t-t0)/dur);
+    const e = 1 - Math.pow(1-k, 3);
+    node.textContent = N(Math.round(target*e));
+    if(k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+</script>
+</body>
+</html>
