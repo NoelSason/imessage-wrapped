@@ -18,9 +18,12 @@ import re
 import shutil
 import sqlite3
 import struct
+import sys
 import tempfile
 import unicodedata
 from collections import Counter, defaultdict
+
+from . import backup as backups
 
 
 class ExtractError(Exception):
@@ -145,6 +148,11 @@ def apple_ts(raw):
     return raw + APPLE_EPOCH
 
 
+MACOS = sys.platform == "darwin"
+
+# On a Mac the live database is right there. Everywhere else the messages have
+# to come out of an iPhone backup, which is the same file written by the same
+# code on the phone.
 DEFAULT_DB = os.path.expanduser("~/Library/Messages/chat.db")
 
 FULL_DISK_ACCESS = """
@@ -188,9 +196,16 @@ class DatabaseError(Exception):
 
 
 def find_db(path=None):
-    """Locate chat.db and confirm it is actually readable."""
-    path = path or os.environ.get("CHATDB") or DEFAULT_DB
-    path = os.path.expanduser(path)
+    """Locate a messages database and confirm it is actually readable.
+
+    An explicit path wins, then $CHATDB. With neither, a Mac reads its own
+    Messages database and everything else falls back to the most recent iPhone
+    backup on the machine.
+    """
+    path = path or os.environ.get("CHATDB")
+    if not path and not MACOS:
+        return from_backup().messages()
+    path = os.path.expanduser(path or DEFAULT_DB)
     if not os.path.exists(path):
         raise DatabaseError(
             f"no Messages database at {path}\n"
@@ -202,6 +217,23 @@ def find_db(path=None):
     except PermissionError:
         raise DatabaseError(FULL_DISK_ACCESS.strip()) from None
     return path
+
+
+def from_backup(spec=None):
+    """Resolve one iPhone backup, or explain how to make one.
+
+    Several backups on a machine is normal — an old phone, a spare, one per
+    family member — so an ambiguous answer is returned as a list for the caller
+    to put in front of the user rather than guessed at here.
+    """
+    if spec:
+        return backups.at(spec)
+    found = backups.find_all()
+    if not found:
+        raise backups.BackupError(
+            backups.NO_BACKUP.strip() + "\n\n" + backups.describe_search()
+        )
+    return found[0] if len(found) == 1 else found
 
 
 def open_db(db_path):
@@ -237,6 +269,21 @@ def main(cfg, db=None):
         shutil.rmtree(staged, ignore_errors=True)
 
 
+def _columns(con, table):
+    return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def _col(con, name, table="message", alias="m"):
+    """`m.<name>` if the database has that column, `NULL` if it does not.
+
+    Apple adds columns to this schema with iOS releases — edited messages
+    arrived in 16, threaded replies in 14 — and a backup from an older phone is
+    missing whichever came later. Every one of them is optional to what this
+    reads, so the absent ones become NULL instead of a query that will not run.
+    """
+    return f"{alias}.{name}" if name in _columns(con, table) else "NULL"
+
+
 def _extract(cfg, con, db_path):
     ids = ",".join(str(int(i)) for i in cfg.chat_ids)
 
@@ -254,18 +301,18 @@ def _extract(cfg, con, db_path):
         SELECT m.ROWID              AS rowid,
                m.guid               AS guid,
                m.text               AS text,
-               m.attributedBody     AS attributed_body,
+               {_col(con, "attributedBody")}          AS attributed_body,
                m.handle_id          AS handle_id,
                m.is_from_me         AS is_from_me,
                m.date               AS date,
-               m.date_edited        AS date_edited,
-               m.associated_message_type  AS amt,
-               m.associated_message_guid  AS amg,
-               m.thread_originator_guid   AS reply_to,
-               m.expressive_send_style_id AS effect,
-               m.is_audio_message   AS is_audio,
+               {_col(con, "date_edited")}             AS date_edited,
+               {_col(con, "associated_message_type")} AS amt,
+               {_col(con, "associated_message_guid")} AS amg,
+               {_col(con, "thread_originator_guid")}  AS reply_to,
+               {_col(con, "expressive_send_style_id")} AS effect,
+               {_col(con, "is_audio_message")}        AS is_audio,
                m.item_type          AS item_type,
-               m.group_title        AS group_title,
+               {_col(con, "group_title")}             AS group_title,
                h.id                 AS handle,
                (SELECT chat_id FROM chat_message_join cmj2
                  WHERE cmj2.message_id = m.ROWID

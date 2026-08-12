@@ -25,7 +25,9 @@ out/
 *.db-wal
 *.db-shm
 *.abcddb
+*.sqlitedb
 chat.db*
+sms.db*
 
 # The index of your sites and their passwords, if you generate one.
 SITES.md

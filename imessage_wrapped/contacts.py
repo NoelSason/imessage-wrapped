@@ -93,8 +93,60 @@ def _read(path):
         shutil.rmtree(staged, ignore_errors=True)
 
 
-def load():
-    """Merged {normalized handle: display name} across every Contacts source."""
+def _read_backup(path):
+    """Open the Contacts database out of an iPhone backup.
+
+    The phone's schema predates the Mac's and looks nothing like it: names live
+    in ABPerson, and every phone number and email address is a row in one
+    generic ABMultiValue table. Which `property` number means "phone" has moved
+    between iOS versions, so rows are sorted by what the value looks like
+    instead — an address with an @ in it is an email, and ten or more digits is
+    a phone number. Anything else (a URL, a street address) normalizes to a key
+    no iMessage handle can ever match, so it costs nothing to keep.
+    """
+    staged = tempfile.mkdtemp(prefix="wrapped-abk-")
+    try:
+        dst = os.path.join(staged, "ab.db")
+        shutil.copyfile(path, dst)
+        con = sqlite3.connect(f"file:{dst}?mode=ro", uri=True)
+        try:
+            out = {}
+            rows = con.execute(
+                """
+                SELECT v.value, p.First, p.Last, p.Nickname, p.Organization
+                FROM ABMultiValue v
+                JOIN ABPerson p ON p.ROWID = v.record_id
+                WHERE v.value IS NOT NULL
+                """
+            )
+            for value, first, last, nick, org in rows:
+                value = str(value)
+                if "@" not in value and len(re.sub(r"\D", "", value)) < KEY_DIGITS:
+                    continue
+                key = normalize(value)
+                name = _name(first, last, nick, org)
+                if key and name:
+                    out.setdefault(key, name)
+            return out
+        finally:
+            con.close()
+    except Exception:
+        return {}
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
+
+
+def load(backup=None):
+    """Merged {normalized handle: display name} across every Contacts source.
+
+    With a `backup.Backup`, the names come off the phone. Without one, they come
+    from the Mac's own Contacts — and on a machine that has neither, an empty
+    map means every name gets typed by hand, which works fine.
+    """
+    if backup is not None:
+        path = backup.address_book()
+        return _read_backup(path) if path else {}
+
     paths = sorted(glob.glob(SOURCES))
     if os.path.exists(LOCAL):
         paths.append(LOCAL)

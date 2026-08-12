@@ -18,15 +18,41 @@ YELLOW = "\033[33m"
 OFF = "\033[0m"
 
 
+def _enable_ansi():
+    """Windows consoles understand these escape codes but do not act on them
+    until asked. Without this, every styled line in cmd.exe arrives as `←[1m`
+    wrapped around the words."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        # -11 is STD_OUTPUT_HANDLE, 0x0004 is ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+    except Exception:
+        pass
+
+
+_enable_ansi()
+
+
 def invocation():
     """How to type this program, from where it is actually being run.
 
-    There are three ways in and they are not interchangeable at the shell:
-    `./wrapped` from the project folder, a `wrapped` on PATH after a pip
-    install, or `python3 -m imessage_wrapped`. Printing the wrong one sends
-    people straight into `command not found`, which is exactly the moment a
-    first-timer concludes it is broken.
+    There are four ways in and they are not interchangeable at the shell:
+    `.\\wrapped` from the project folder on Windows, `./wrapped` from it on a
+    Mac, a `wrapped` on PATH after a pip install, or `python3 -m
+    imessage_wrapped`. Printing the wrong one sends people straight into
+    `command not found`, which is exactly the moment a first-timer concludes it
+    is broken.
+
+    The Windows form keeps its `.\\` even though cmd.exe does not need it:
+    PowerShell refuses to run anything from the current directory without it,
+    and one line that works in both shells beats two that each work in one.
     """
+    if os.name == "nt" and os.path.isfile(os.path.join(os.getcwd(), "wrapped.bat")):
+        return r".\wrapped"
     if shutil.which("wrapped"):
         return "wrapped"
     launcher = os.path.join(os.getcwd(), "wrapped")

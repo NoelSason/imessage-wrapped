@@ -13,6 +13,7 @@ import shutil
 import sys
 
 from . import (
+    backup,
     build,
     config,
     contacts,
@@ -33,9 +34,64 @@ from .prompts import bad, bold, dim, invocation, ok, rule, warn
 # How many conversations the picker shows before you have to ask for more.
 PAGE = 25
 
+# A backup is a snapshot. Past this many days it is worth saying so out loud,
+# because "my last month is missing" reads as a bug in the tool otherwise.
+STALE_DAYS = 7
+
 
 class Abort(Exception):
     """Something the user needs to fix. Printed without a traceback."""
+
+
+# ---------------------------------------------------------------------------
+# Where the messages come from
+# ---------------------------------------------------------------------------
+
+
+def _source(args):
+    """Resolve the messages database. Returns (path, Backup or None).
+
+    Three ways in, in order: an explicit `--db`, an iPhone backup, or the Mac's
+    own Messages database. The backup is not a fallback for a broken Mac — it
+    is the whole story on Windows and Linux, where there is no Messages app and
+    a backup is the only copy of the conversation that exists locally.
+    """
+    spec = getattr(args, "backup", None)
+    if getattr(args, "db", None) and not spec:
+        return extract.find_db(args.db), None
+    if not spec and extract.MACOS:
+        return extract.find_db(getattr(args, "db", None)), None
+
+    found = extract.from_backup(spec)
+    if isinstance(found, list):
+        found = _pick_backup(found)
+    return found.messages(), found
+
+
+def _pick_backup(found):
+    """More than one backup on the machine. Which phone?"""
+    if not sys.stdin.isatty():
+        raise Abort(
+            "several iPhone backups on this computer — say which one:\n"
+            + "\n".join(f"    --backup \"{b.path}\"   ({b.describe()})" for b in found)
+        )
+    rule("Which iPhone?")
+    print(dim("More than one backup on this computer.\n"))
+    labels = [b.describe() for b in found]
+    choice = prompts.choose("Pick a number", labels, default="1")
+    return found[labels.index(choice)]
+
+
+def _announce(db, src):
+    print(f"database   {db}")
+    if src is None:
+        return
+    print(f"backup     {src.describe()}")
+    age = src.age_days
+    if age is not None and age > STALE_DAYS:
+        print(warn(f"           That backup is {age} days old, so anything said since"))
+        print(warn("           then is not in it. Back the phone up again and rerun"))
+        print(warn("           to include it."))
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +105,7 @@ def wizard(args):
     print(dim("Nothing is uploaded. Everything it writes stays in this folder.\n"))
 
     try:
-        db = extract.find_db(args.db)
+        db, src = _source(args)
     except extract.DatabaseError as exc:
         # The permission wall is where every first run stops. Offering to open
         # the right settings pane is the difference between a fixable message
@@ -62,14 +118,14 @@ def wizard(args):
                 print(dim(f"reopen it, and run {invocation()} again."))
             return 1
         raise
-    print(f"database   {db}")
+    _announce(db, src)
     print(f"workspace  {config.home()}")
 
     print("\nreading conversations…")
     convos, mine = discover.scan(db)
     if not convos:
         raise Abort("no conversations with enough messages to be worth a page")
-    book = contacts.load()
+    book = contacts.load(src)
     print(f"found {len(convos):,} conversations, {len(book):,} contacts\n")
 
     if not mine:
@@ -173,21 +229,22 @@ class _Existing:
 
 def _guess_me(book, mine):
     """A first guess at what to call you. Your own card in Contacts first, then
-    the full name macOS holds for the account — a login name like `jsmith` or
-    `noelsason` is the last resort, not the first."""
+    the full name the account holds — a login name like `jsmith` or `noelsason`
+    is the last resort, not the first."""
     for handle in mine:
         name = contacts.lookup(book, handle)
         if name:
             return name.split()[0]
     try:
-        import pwd
+        import pwd  # Unix only; Windows has no equivalent worth reading
 
         full = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
         if full:
             return full.split()[0]
     except Exception:
         pass
-    return os.environ.get("USER", "Me").split(".")[0].capitalize()
+    login = os.environ.get("USER") or os.environ.get("USERNAME") or "Me"
+    return login.split(".")[0].capitalize()
 
 
 def _pick_conversations(convos, book):
@@ -440,7 +497,8 @@ def cmd_chats(args):
 
 
 def cmd_run(args):
-    db = extract.find_db(args.db)
+    db, src = _source(args)
+    _announce(db, src)
     for slug in _slugs_or_all(args):
         _analyse(config.load(slug), db)
     return 0
@@ -546,15 +604,19 @@ def cmd_doctor(args):
         print(bad("cryptography  missing — pip install cryptography"))
         problems += 1
 
+    src = None
     try:
-        db = extract.find_db(args.db)
+        db, src = _source(args)
         print(f"messages      {db}")
-    except extract.DatabaseError as exc:
-        print(bad("messages      blocked by macOS"))
+        if src is not None:
+            print(f"backup        {src.describe()}")
+    except (extract.DatabaseError, backup.BackupError, Abort) as exc:
+        label = "blocked by macOS" if extract.MACOS else "no iPhone backup to read"
+        print(bad(f"messages      {label}"))
         print(str(exc))
         problems += 1
 
-    book = contacts.load()
+    book = contacts.load(src)
     if book:
         print(f"contacts      {len(book):,} handles")
     else:
@@ -573,9 +635,9 @@ def cmd_doctor(args):
 def _serve(out, port=None, open_browser=True):
     """Serve the built pages on localhost until Ctrl+C.
 
-    Opening index.html straight from Finder does not work: the page fetches its
-    encrypted payload, and a file:// page is not allowed to fetch anything. It
-    needs to be served over http, even if only to yourself.
+    Double-clicking index.html does not work: the page fetches its encrypted
+    payload, and a file:// page is not allowed to fetch anything. It needs to be
+    served over http, even if only to yourself.
     """
     import http.server
     import socket
@@ -608,7 +670,8 @@ def _serve(out, port=None, open_browser=True):
     handler = Handler
 
     store = passwords.all_passwords()
-    print(f"\n{bold('Have a look')}" + dim("   this is only on your Mac — nothing is public yet"))
+    print(f"\n{bold('Have a look')}"
+          + dim("   this is only on your computer — nothing is public yet"))
     print()
     for slug in chats:
         pw = store.get(slug)
@@ -690,6 +753,9 @@ def parser():
         description="Turn an iMessage conversation into a password-locked page.",
     )
     p.add_argument("--db", help="path to chat.db (default: ~/Library/Messages/chat.db)")
+    p.add_argument("--backup", metavar="PATH",
+                   help="read an iPhone backup instead of a Mac's Messages "
+                        "database; found automatically off macOS")
     sub = p.add_subparsers(dest="command")
 
     def chat_arg(sp):
@@ -763,6 +829,7 @@ def main(argv=None):
         return handler(args)
     except (
         Abort,
+        backup.BackupError,
         config.ConfigError,
         extract.DatabaseError,
         extract.ExtractError,

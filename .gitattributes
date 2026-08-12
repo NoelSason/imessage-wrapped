@@ -1,0 +1,7 @@
+# Batch files must reach Windows with CRLF endings; cmd.exe mishandles
+# parenthesised blocks in an LF-only .bat.
+*.bat text eol=crlf
+
+# The shell launchers are the other way round.
+setup   text eol=lf
+wrapped text eol=lf

@@ -8,6 +8,7 @@ Turn any iMessage conversation into a private, password-locked page —
 every stat worth knowing, sent to the only people who'd care.
 
 ![macOS](https://img.shields.io/badge/macOS-000?style=flat-square&logo=apple&logoColor=fff)
+![Windows](https://img.shields.io/badge/Windows-0078D4?style=flat-square&logo=windows&logoColor=fff)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=fff)
 ![License MIT](https://img.shields.io/badge/License-MIT-3DDC97?style=flat-square)
 ![No API key](https://img.shields.io/badge/API%20key-not%20required-3DDC97?style=flat-square)
@@ -15,6 +16,8 @@ every stat worth knowing, sent to the only people who'd care.
 
 **No coding required.** If you've never opened Terminal in your life,
 [start here](#never-used-terminal-start-here) — it's copy, paste, press Enter.
+
+**No Mac?** An iPhone and a Windows PC is enough → **[WINDOWS.md](WINDOWS.md)**
 
 </div>
 
@@ -28,7 +31,7 @@ every stat worth knowing, sent to the only people who'd care.
 
 Spotify Wrapped works because someone else did the counting. Your group chat has
 more history in it than your listening habits ever will — it's just sitting in a
-file on your Mac that nobody ever opens.
+file nobody ever opens.
 
 This opens it. Then it locks the result behind a password so you can actually
 send it to the four people who were there.
@@ -65,7 +68,7 @@ Signature words, top emoji, the phrase that became a catchphrase in 2022 and nev
 
 <div align="center">
 
-**Everything is computed on your Mac. Nothing is uploaded. Ever.**
+**Everything is computed on your own computer. Nothing is uploaded. Ever.**
 
 The page ships as one encrypted file. It decrypts in your friend's browser,
 on their device, after they type the password. The host never sees a word of it.
@@ -77,6 +80,10 @@ on their device, after they type the password. The host never sees a word of it.
 # Never used Terminal? Start here.
 
 You need a Mac, ten minutes, and no experience. Follow these in order.
+
+> **On Windows?** Everything works there too — your iPhone's backup holds the
+> same messages the Mac keeps. It's a different set of steps, written out just
+> as carefully: **[WINDOWS.md](WINDOWS.md)**.
 
 ### Step 1 — Download this
 
@@ -192,7 +199,13 @@ cd imessage-wrapped
 
 `./setup` makes a `.venv` and installs `cryptography`, nothing else. If you'd
 rather manage that yourself, `pip install -e .` and use the `wrapped` entry
-point, or `python3 -m imessage_wrapped` directly.
+point, or `python3 -m imessage_wrapped` directly. On Windows the same two
+scripts are `.\setup` and `.\wrapped`.
+
+Off macOS, messages are read from an iPhone backup instead of `chat.db` — same
+schema, written by the same code on the phone. The most recent unencrypted
+backup on the machine is found automatically; `--backup PATH` picks a specific
+one, and `--db PATH` still takes a database directly.
 
 </details>
 
@@ -334,7 +347,7 @@ project folder.
 | `./wrapped publish` | re-stage and re-run the safety checks |
 | `./wrapped password X` | change a password (build again after) |
 | `./wrapped passwords` | print them all |
-| `./wrapped doctor` | check your Mac is set up |
+| `./wrapped doctor` | check this machine is set up |
 | `./wrapped rename X Y` | change a chat's short name (it's the public URL) |
 | `./wrapped forget X` | delete a chat and everything read from it |
 
@@ -352,7 +365,7 @@ All inside the project folder:
 | `out/` | the only thing meant to be published |
 
 `.gitignore` covers all of it except `out/`. Deleting the folder deletes
-everything; nothing lives anywhere else on your Mac.
+everything; nothing lives anywhere else on your computer.
 
 </details>
 
@@ -391,7 +404,13 @@ data, no permissions needed:
 
 ```bash
 .venv/bin/python tests/test_e2e.py
+.venv/bin/python tests/test_backup.py   # the iPhone-backup path, from any OS
 ```
+
+`test_backup.py` assembles a synthetic backup — hashed file layout, `Info.plist`,
+the phone's Contacts schema — so the Windows path is covered from a machine that
+isn't Windows, including encrypted backups and older iOS databases missing
+columns the extractor asks for.
 
 ---
 
