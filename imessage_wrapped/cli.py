@@ -28,7 +28,7 @@ from . import (
     publish,
     render_site,
 )
-from .prompts import bad, bold, dim, ok, rule, warn
+from .prompts import bad, bold, dim, invocation, ok, rule, warn
 
 # How many conversations the picker shows before you have to ask for more.
 PAGE = 25
@@ -59,7 +59,7 @@ def wizard(args):
             if prompts.confirm("Open that settings page now", default=True):
                 extract.open_settings()
                 print(dim("\nOpened it. Turn Terminal on, quit Terminal with Cmd+Q,"))
-                print(dim("reopen it, and run ./wrapped again."))
+                print(dim(f"reopen it, and run {invocation()} again."))
             return 1
         raise
     print(f"database   {db}")
@@ -83,8 +83,14 @@ def wizard(args):
     if not chosen:
         raise Abort("nothing selected")
 
+    chosen = _drop_already_configured(chosen)
+    if not chosen:
+        raise Abort("everything you picked is already set up")
+
     shared = None
-    if len(chosen) > 1:
+    # Only the newly configured chats need a password; the ones being re-read
+    # already have theirs.
+    if sum(1 for c in chosen if not isinstance(c, _Existing)) > 1:
         print()
         if prompts.confirm("Use one password for all of them", default=False):
             print(dim("  Anyone you give it to can open every page whose link they find."))
@@ -93,6 +99,9 @@ def wizard(args):
     configured = []
     taken = set(config.available())
     for n, convo in enumerate(chosen, 1):
+        if isinstance(convo, _Existing):
+            configured.append(config.load(convo.slug))
+            continue
         rule(f"[{n}/{len(chosen)}]  {convo.display_title(book)}")
         cfg = _configure(convo, me, book, taken)
         if cfg is None:
@@ -123,6 +132,43 @@ def wizard(args):
 
     _handoff(analysed)
     return 0
+
+
+def _drop_already_configured(chosen):
+    """Skip conversations that already have a config.
+
+    A first run that fails partway leaves the config behind, so the obvious
+    next move — run it again and pick the same chat — used to produce a second
+    config for the same conversation under a `-2` name, and then analyse the
+    whole thing twice. Offer the two things actually worth doing instead.
+    """
+    existing = {}
+    for slug in config.available():
+        try:
+            for chat_id in config.load(slug).chat_ids:
+                existing[chat_id] = slug
+        except config.ConfigError:
+            continue
+
+    keep = []
+    for convo in chosen:
+        slug = next((existing[i] for i in convo.chat_ids if i in existing), None)
+        if slug is None:
+            keep.append(convo)
+            continue
+        print(warn(f"\n'{convo.title}' is already set up as '{slug}'."))
+        print(dim(f"  re-read it for new messages:  {invocation()} run --chat {slug}"))
+        print(dim(f"  start it over from scratch:   {invocation()} forget {slug}"))
+        if prompts.confirm("  Re-read it now instead of setting it up again", default=True):
+            keep.append(_Existing(slug))
+    return keep
+
+
+class _Existing:
+    """A chat the wizard should re-analyse rather than reconfigure."""
+
+    def __init__(self, slug):
+        self.slug = slug
 
 
 def _guess_me(book, mine):
@@ -353,7 +399,7 @@ def _handoff(cfgs):
 
     slugs = " ".join(f"--chat {c.slug}" for c in cfgs)
     print("Then come back and run:\n")
-    print(bold(f"    wrapped build {slugs}"))
+    print(bold(f"    {invocation()} build {slugs}"))
     print(dim("\nOr skip the prompt entirely and run that now — you get the same page"))
     print(dim("with the statistics and none of the writing.\n"))
 
@@ -366,14 +412,14 @@ def _handoff(cfgs):
 def _slugs_or_all(args):
     slugs = args.chat or config.available()
     if not slugs:
-        raise Abort("no chats configured yet — run `wrapped` with no arguments")
+        raise Abort(f"no chats configured yet — run `{invocation()}` with no arguments")
     return slugs
 
 
 def cmd_chats(args):
     slugs = config.available()
     if not slugs:
-        print("No chats configured. Run `wrapped` to add one.")
+        print(f"No chats configured. Run `{invocation()}` to add one.")
         return 0
     store = passwords.all_passwords()
     for slug in slugs:
@@ -423,13 +469,25 @@ def cmd_build(args):
         render_site.main(cfg)
     rule("Staging")
     out = publish.main(cfgs, out=args.out, index=args.index)
-    _deploy_hint(out)
-    return 0
+    return _finish(out, preview=not args.no_preview, port=args.port)
 
 
 def cmd_publish(args):
     cfgs = config.load_all(_slugs_or_all(args))
     out = publish.main(cfgs, out=args.out, index=args.index)
+    return _finish(out, preview=not args.no_preview, port=args.port)
+
+
+def _finish(out, preview=True, port=None):
+    """Show the finished pages, then explain how to publish them.
+
+    Reading it yourself is the step that belongs first. Publishing is
+    irreversible in the way that matters — once a link and its password are
+    sent, they are sent — so the instructions for that wait until you have
+    actually looked at what you would be sending.
+    """
+    if preview and sys.stdout.isatty():
+        _serve(out, port)
     _deploy_hint(out)
     return 0
 
@@ -444,8 +502,10 @@ def _deploy_hint(out):
     print(f"    npx vercel deploy --prod {rel}")
     print(dim("    (or drag the folder onto app.netlify.com/drop, or commit it to"))
     print(dim("     a repo with GitHub Pages turned on — it is only static files)"))
-    print(dim("\nA link plus its password is the whole conversation. Send them"))
-    print(dim("to people you would show the messages to."))
+    print(dim(f"\nTo look at it again:  {invocation()} preview"))
+    print(dim(f"To see the passwords: {invocation()} passwords"))
+    print(f"\n{warn('A link plus its password is the whole conversation.')}")
+    print(dim("Send them to people you would show the messages to."))
 
 
 def cmd_password(args):
@@ -455,7 +515,7 @@ def cmd_password(args):
         f"Password for {slug}", passwords.generate()
     )
     passwords.set(slug, pw)
-    print(ok(f"saved. Rebuild to apply: wrapped build --chat {slug}"))
+    print(ok(f"saved. Rebuild to apply: {invocation()} build --chat {slug}"))
     return 0
 
 
@@ -510,6 +570,97 @@ def cmd_doctor(args):
     return 0
 
 
+def _serve(out, port=None, open_browser=True):
+    """Serve the built pages on localhost until Ctrl+C.
+
+    Opening index.html straight from Finder does not work: the page fetches its
+    encrypted payload, and a file:// page is not allowed to fetch anything. It
+    needs to be served over http, even if only to yourself.
+    """
+    import http.server
+    import socket
+    import socketserver
+    import webbrowser
+
+    if not os.path.isdir(out):
+        raise Abort(f"nothing built yet — run `{invocation()} build` first")
+    chats = sorted(
+        d for d in os.listdir(out)
+        if os.path.isfile(os.path.join(out, d, "index.html"))
+    )
+    if not chats:
+        raise Abort(f"{out} has no pages in it — run `{invocation()} build` first")
+
+    if not port:
+        # Any free port. Asking the OS beats guessing and colliding with
+        # whatever else is already listening.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=out, **kw)
+
+        def log_message(self, *a):
+            pass  # a request log per asset is noise when you are just looking
+
+    handler = Handler
+
+    store = passwords.all_passwords()
+    print(f"\n{bold('Have a look')}" + dim("   this is only on your Mac — nothing is public yet"))
+    print()
+    for slug in chats:
+        pw = store.get(slug)
+        print(f"  http://127.0.0.1:{port}/{slug}/"
+              + (dim(f"   password: {pw}") if pw else ""))
+    print(dim("\n  Press Ctrl+C when you're done looking."))
+
+    socketserver.TCPServer.allow_reuse_address = True
+    with socketserver.TCPServer(("127.0.0.1", port), handler) as httpd:
+        if open_browser:
+            webbrowser.open(f"http://127.0.0.1:{port}/{chats[0]}/")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\n")
+    return chats
+
+
+def cmd_preview(args):
+    _serve(args.out or config.out_dir(), args.port, not args.no_open)
+    return 0
+
+
+def cmd_rename(args):
+    """Change a chat's short name. It is the public URL, so it is worth liking."""
+    old, new = args.slug, _slugify(args.new, set(config.available()) - {args.slug})
+    cfg = config.load(old)
+    if new == old:
+        print(f"already called {old!r}")
+        return 0
+    if os.path.exists(config.path_for(new)):
+        raise Abort(f"{new!r} is already taken")
+
+    old_data = cfg.data_dir
+    new_data = os.path.join(config.data_dir(), new)
+
+    cfg.raw["slug"] = new
+    cfg.slug, cfg.path = new, config.path_for(new)
+    cfg.save()
+    os.remove(config.path_for(old))
+    if os.path.isdir(old_data):
+        os.rename(old_data, new_data)
+    pw = passwords.get(old)
+    if pw:
+        passwords.set(new, pw)
+        passwords.forget(old)
+
+    print(ok(f"{old} → {new}"))
+    print(dim(f"Rebuild so the page matches: {invocation()} build --chat {new}"))
+    return 0
+
+
 def cmd_forget(args):
     slug = args.slug
     path = config.path_for(slug)
@@ -557,12 +708,22 @@ def parser():
     sp.add_argument("--out", help="output directory (default: ./out)")
     sp.add_argument("--index", action="store_true",
                     help="also write a root page listing every chat by name")
+    sp.add_argument("--no-preview", action="store_true",
+                    help="skip the local preview and just print the publish steps")
+    sp.add_argument("--port", type=int, help="port for the preview (default: any free one)")
 
     sp = chat_arg(sub.add_parser("publish", help="re-stage out/ and run the safety checks"))
     sp.add_argument("--out")
     sp.add_argument("--index", action="store_true")
+    sp.add_argument("--no-preview", action="store_true")
+    sp.add_argument("--port", type=int)
 
     sub.add_parser("chats", help="list configured chats")
+
+    sp = sub.add_parser("preview", help="open the built pages in your browser")
+    sp.add_argument("--out")
+    sp.add_argument("--port", type=int, help="default: any free port")
+    sp.add_argument("--no-open", action="store_true", help="print the links, don't open one")
 
     sp = sub.add_parser("password", help="set one chat's password")
     sp.add_argument("slug")
@@ -570,6 +731,10 @@ def parser():
 
     sub.add_parser("passwords", help="show every saved password")
     sub.add_parser("doctor", help="check this machine is set up")
+
+    sp = sub.add_parser("rename", help="change a chat's short name (its URL)")
+    sp.add_argument("slug")
+    sp.add_argument("new")
 
     sp = sub.add_parser("forget", help="delete a chat's config and extracted data")
     sp.add_argument("slug")
@@ -582,9 +747,11 @@ COMMANDS = {
     "build": cmd_build,
     "publish": cmd_publish,
     "chats": cmd_chats,
+    "preview": cmd_preview,
     "password": cmd_password,
     "passwords": cmd_passwords,
     "doctor": cmd_doctor,
+    "rename": cmd_rename,
     "forget": cmd_forget,
 }
 
@@ -607,7 +774,7 @@ def main(argv=None):
         print(bad(f"\n{exc}"), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("\nstopped. Nothing was lost — run `wrapped` again to pick up.")
+        print(f"\nstopped. Nothing was lost — run `{invocation()}` again to pick up.")
         return 130
 
 

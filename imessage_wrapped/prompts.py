@@ -6,6 +6,8 @@ should be answerable by pressing Enter.
 """
 
 import getpass
+import os
+import shutil
 import sys
 
 BOLD = "\033[1m"
@@ -14,6 +16,23 @@ GREEN = "\033[32m"
 RED = "\033[31m"
 YELLOW = "\033[33m"
 OFF = "\033[0m"
+
+
+def invocation():
+    """How to type this program, from where it is actually being run.
+
+    There are three ways in and they are not interchangeable at the shell:
+    `./wrapped` from the project folder, a `wrapped` on PATH after a pip
+    install, or `python3 -m imessage_wrapped`. Printing the wrong one sends
+    people straight into `command not found`, which is exactly the moment a
+    first-timer concludes it is broken.
+    """
+    if shutil.which("wrapped"):
+        return "wrapped"
+    launcher = os.path.join(os.getcwd(), "wrapped")
+    if os.path.isfile(launcher) and os.access(launcher, os.X_OK):
+        return "./wrapped"
+    return f"{os.path.basename(sys.executable) or 'python3'} -m imessage_wrapped"
 
 
 def _plain():

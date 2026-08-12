@@ -20,6 +20,7 @@ from . import config
 # passed validation cannot fail here for a reason the wizard did not already
 # show you.
 from .config import EMAIL_RE, PHONE_RE
+from .prompts import invocation
 
 ALLOWED = {"index.html", "wrapped.enc"}
 
@@ -119,7 +120,8 @@ def main(cfgs, out=None, index=False):
         for p in (page_p, blob_p):
             if not os.path.exists(p):
                 raise PublishError(
-                    f"{cfg.slug}: missing {p}\nRun `wrapped build --chat {cfg.slug}` first."
+                    f"{cfg.slug}: missing {p}\n"
+                    f"Run `{invocation()} build --chat {cfg.slug}` first."
                 )
 
         page = open(page_p, encoding="utf-8").read()

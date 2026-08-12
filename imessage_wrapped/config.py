@@ -152,12 +152,13 @@ class Chat:
         without the secrets file existing at all.
         """
         from . import passwords
+        from .prompts import invocation
 
         pw = os.environ.get("WRAPPED_PASSWORD") or passwords.get(self.slug)
         if not pw:
             raise ConfigError(
                 f"no password for {self.slug!r}. Set one with:\n"
-                f"    wrapped password {self.slug}\n"
+                f"    {invocation()} password {self.slug}\n"
                 f"or pass it for this run with WRAPPED_PASSWORD=..."
             )
         return pw
@@ -243,9 +244,12 @@ def load(slug):
     """
     path = path_for(slug)
     if not os.path.exists(path):
+        from .prompts import invocation
+
         raise ConfigError(
             f"no config at {path}. "
-            f"configured: {', '.join(available()) or '(none)'} — run `wrapped` to add one"
+            f"configured: {', '.join(available()) or '(none)'} — "
+            f"run `{invocation()}` to add one"
         )
     with open(path, encoding="utf-8") as fh:
         raw = json.load(fh)

@@ -157,7 +157,7 @@ After that it just asks you questions.
 
   4.  Reading 143,065 messages…  done
 
-  5.  → out/jordan/  ready to deploy
+  5.  Opening a preview…  Ctrl+C when you're done, then publish.
 ```
 
 Every question has a suggested answer in `[brackets]`. Pressing **Enter** takes
@@ -232,8 +232,19 @@ fact-checked on both.
 
 ## Putting it online
 
-The last step prints a folder — `out/` — containing plain web files. The easiest
-way to host it free:
+When the build finishes it opens the page in your browser so you can read it
+first. Nothing is public at this point — it's being served from your own Mac, and
+the password is printed next to the link so you don't have to look it up.
+
+```
+Have a look   this is only on your Mac — nothing is public yet
+
+  http://127.0.0.1:52413/the-roommates/   password: MapleThicket71
+
+  Press Ctrl+C when you're done looking.
+```
+
+Press **Ctrl+C** and it prints how to publish. The easiest free way:
 
 1. Go to **[app.netlify.com/drop](https://app.netlify.com/drop)**
 2. Drag the `out` folder from Finder onto the page
@@ -262,7 +273,12 @@ out/
 There's no page at the root, so the bare link gives away nothing. Add `--index`
 if you'd rather have a directory of them.
 
----
+Run `./wrapped preview` any time to look again, or `./wrapped build --no-preview`
+to skip straight to the publish steps.
+
+> Opening `index.html` by double-clicking it in Finder won't work — the page has
+> to fetch its encrypted payload, and browsers block that for local files. That's
+> what `preview` is for.
 
 ## About the password
 
@@ -311,13 +327,15 @@ project folder.
 |---|---|
 | `./wrapped` | the walkthrough — start here |
 | `./wrapped chats` | what's set up, what's missing |
+| `./wrapped preview` | open the built pages in your browser |
 | `./wrapped run --chat X` | re-read a conversation after new messages |
 | `./wrapped prompt --chat X` | rewrite the AI prompt |
-| `./wrapped build` | build, encrypt, and stage into `out/` |
+| `./wrapped build` | build, encrypt, stage into `out/`, and preview it |
 | `./wrapped publish` | re-stage and re-run the safety checks |
 | `./wrapped password X` | change a password (build again after) |
 | `./wrapped passwords` | print them all |
 | `./wrapped doctor` | check your Mac is set up |
+| `./wrapped rename X Y` | change a chat's short name (it's the public URL) |
 | `./wrapped forget X` | delete a chat and everything read from it |
 
 <details>
