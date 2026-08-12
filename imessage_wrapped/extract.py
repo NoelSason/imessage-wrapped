@@ -28,8 +28,18 @@ class ExtractError(Exception):
 
 # A decoder regression is silent — the message survives with empty text and just
 # vanishes from every word count. Chats vary 40x in how much text lives only in
-# attributedBody (0.7% to 30%), so the ratio is asserted rather than eyeballed.
+# attributedBody (0.7% to 30%), so this is asserted rather than eyeballed.
+#
+# The failure rate alone is not enough to act on. Some conversations put only a
+# few dozen messages through attributedBody at all, and at that size two
+# undecodable blobs — two messages out of a hundred thousand — is a 5% rate that
+# means nothing. So the rate only counts once there are enough attempts to
+# believe it, and a second check catches real damage at any sample size by asking
+# the question that actually matters: how much of this conversation would ship
+# with its text missing?
 MAX_BLOB_FAILURE_RATE = 0.02
+MIN_BLOB_SAMPLE = 200
+MAX_LOST_TEXT_SHARE = 0.002
 
 # ---------------------------------------------------------------------------
 # attributedBody decoding
@@ -543,11 +553,27 @@ def _extract(cfg, con, db_path):
             f"{cfg.me} has {raw_person_counts.get(cfg.me, 0)} rows "
             f"but {from_me_rows} are marked is_from_me"
         )
-    if blob_attempts and blob_fail_rate >= MAX_BLOB_FAILURE_RATE:
+    lost_share = (blob_failures / len(messages)) if messages else 0.0
+    rate_is_meaningful = blob_attempts >= MIN_BLOB_SAMPLE
+    if blob_failures and (
+        (rate_is_meaningful and blob_fail_rate >= MAX_BLOB_FAILURE_RATE)
+        or lost_share >= MAX_LOST_TEXT_SHARE
+    ):
         raise ExtractError(
-            f"attributedBody decode failed on {blob_fail_rate:.1%} of "
-            f"{blob_attempts:,} attempts (limit {MAX_BLOB_FAILURE_RATE:.0%}). "
-            "Those messages would ship with empty text."
+            f"could not read the text of {blob_failures:,} messages "
+            f"({blob_fail_rate:.1%} of {blob_attempts:,} that store their text in "
+            f"Apple's binary format, {lost_share:.2%} of the conversation).\n"
+            "They would appear on the page as blank messages and be missing from "
+            "every word count.\n"
+            "This usually means the decoder needs updating for a newer version of "
+            "Messages — please open an issue with these numbers."
+        )
+    if blob_failures:
+        # Below the thresholds, so it ships — but say so rather than let a few
+        # blank messages be discovered on the finished page.
+        print(
+            f"\nnote: {blob_failures:,} message(s) had unreadable text and will be "
+            f"blank ({lost_share:.3%} of the conversation)"
         )
 
     # --- soft baseline ------------------------------------------------------
